@@ -1,6 +1,6 @@
 'use strict';
 // A source archive is served alongside the disk image when no GitHub URL is configured.
-const repository = '';
+const repository = 'https://github.com/1372484434/ClipRail';
 const $ = id => document.getElementById(id);
 const desktop = $('desktop'), wall = $('wallpaper'), rail = $('rail');
 const dialog = $('dialog'), body = $('body'), crop = $('cropArea');
