@@ -1,0 +1,147 @@
+/* Turkish. */
+
+/* AppDelegate */
+"Let ClipRail handle your screenshots?" = "Ekran görüntülerini ClipRail yönetsin mi?";
+"Screenshots will hang on the line the instant you take them, without the floating thumbnail, and will not pile up on your Desktop. Drag one to a folder to keep it, or discard it with the cross. You can turn this off from the menu bar, and your settings come back when ClipRail quits." = "Ekran görüntüleri, kayan küçük resim olmadan anında ipin üzerine asılacak ve Masaüstünüzde birikmeyecek. Saklamak için bir klasöre sürükleyin ya da çarpı ile silin. Bunu menü çubuğundan kapatabilirsiniz; ClipRail kapandığında ayarlarınız geri gelir.";
+"Turn on" = "Etkinleştir";
+"Not now" = "Şimdi değil";
+"Hide line" = "İpi gizle";
+"Show line" = "İpi göster";
+"Take everything down" = "Hepsini indir";
+"Put back" = "Geri as";
+"Screenshots" = "Ekran görüntüleri";
+"Handle screenshots" = "Ekran görüntülerini yönet";
+"Screenshots hang instantly and skip the Desktop" = "Ekran görüntüleri anında asılır ve Masaüstünü atlar";
+"Copy each screenshot" = "Her ekran görüntüsünü kopyala";
+"Each new screenshot goes to the clipboard as it hangs" = "Her yeni ekran görüntüsü asılırken panoya kopyalanır";
+"Open screenshots folder" = "Ekran görüntüleri klasörünü aç";
+"Sounds" = "Sesler";
+"Open at login" = "Başlangıçta aç";
+"Check for Updates…" = "Güncellemeleri denetle…";
+"Quit ClipRail" = "ClipRail'yu kapat";
+"Could not change the login setting" = "Giriş ayarı değiştirilemedi";
+"Move ClipRail to the Applications folder and try again." = "ClipRail'yu Uygulamalar klasörüne taşıyın ve tekrar deneyin.";
+"Keep on line" = "İpte tut";
+"As many as fit" = "Sığdığı kadar";
+"Also watch folders" = "Klasörleri de izle";
+"Add Folder…" = "Klasör ekle…";
+"Watch" = "İzle";
+"Show “%@” in Finder" = "“%@” klasörünü Finder'da göster";
+"New images saved to this folder will hang on the line." = "Bu klasöre kaydedilen yeni görseller ipe asılır.";
+"Shortcut" = "Kısayol";
+"Change Shortcut…" = "Kısayolu değiştir…";
+"Change Shortcut" = "Kısayolu değiştir";
+"None" = "Yok";
+"Space" = "Boşluk";
+"Press the new shortcut" = "Yeni kısayolu basın";
+"Escape cancels. Delete removes the shortcut." = "Escape iptal eder. Sil kısayolu kaldırır.";
+"Size" = "Boyut";
+"Small" = "Küçük";
+"Medium" = "Orta";
+"Large" = "Büyük";
+"Bring the line down" = "İpi indir";
+"When the pointer rests in the menu bar" = "İşaretçi menü çubuğunda durduğunda";
+"When something new hangs" = "Yeni bir şey asıldığında";
+"Over full screen apps" = "Tam ekran uygulamaların üzerinde";
+"Hang what you copy" = "Kopyaladıklarını as";
+"Hang what you copy too?" = "Kopyaladıklarını da as?";
+"Images, text and links you copy can hang on the line as well: text as a note, a link with its site. They stay on this Mac, and nothing is ever kept from a password field. Change it anytime under Hang what you copy in the menu bar." = "Kopyaladığınız görseller, metinler ve bağlantılar da ipe asılabilir: metin bir not olarak, bağlantı sitesiyle birlikte. Hepsi bu Mac’te kalır ve parola alanlarından hiçbir şey saklanmaz. Menü çubuğundaki Kopyaladıklarını as bölümünden istediğiniz zaman değiştirebilirsiniz.";
+"Images" = "Görseller";
+"Text" = "Metin";
+"Links" = "Bağlantılar";
+"Images you copy hang on the line too" = "Kopyaladığınız görseller de ipe asılır";
+"ClipRail, hanging copied images" = "ClipRail, kopyalanan görselleri asıyor";
+"The line is empty" = "İp boş";
+"%d on the line" = "İpte %d tane";
+
+/* GrabArea */
+"Copy" = "Kopyala";
+"Copy Path" = "Yolu kopyala";
+"Copy Paths" = "Yolları kopyala";
+"Open" = "Aç";
+"Open Link" = "Bağlantıyı aç";
+"Quick Look" = "Hızlı Bakış";
+"Markup" = "İşaretle";
+"Show in Finder" = "Finder'da göster";
+"Share…" = "Paylaş…";
+"Save to Desktop" = "Masaüstüne kaydet";
+"Discard" = "Sil";
+"Take down" = "İndir";
+"Move to Trash" = "Çöp Kutusu'na taşı";
+"Take down everything to the left" = "Soldakilerin hepsini indir";
+"Take down everything to the right" = "Sağdakilerin hepsini indir";
+
+/* LineView */
+"Take a screenshot and it will hang here" = "Bir ekran görüntüsü al, buraya asılacak";
+
+/* PeggedView */
+"Copied" = "Kopyalandı";
+
+/* Pinning and holding photos */
+"Pin" = "Sabitle";
+"Unpin" = "Sabitlemeyi kaldır";
+"Hold" = "Elinde tut";
+"Hang back" = "İpe geri koy";
+"Hang everything back" = "Hepsini ipe geri koy";
+"Actual Size" = "Gerçek boyut";
+
+/* Selecting photos */
+"%d selected" = "%d fotoğraf seçildi";
+"Shift-click to select photos" = "Fotoğraf seçmek için Shift tuşunu basılı tutarak tıklayın";
+// Save availability
+"Save to Desktop (inbox or Desktop only)" = "Masaüstüne kaydet (yalnızca ClipRail klasörü veya masaüstü)";
+
+/* Open at login, offered on each install and update */
+"Open ClipRail at login?" = "ClipRail başlangıçta açılsın mı?";
+"ClipRail does not open when you log in, so after a restart the line is gone until you open it again." = "ClipRail oturum açtığınızda açılmıyor; bu yüzden yeniden başlattıktan sonra siz tekrar açana kadar ip görünmez.";
+
+/* Copied text */
+"Text you copy hangs on the line too" = "Kopyaladığınız metin de ipe asılır";
+"Links you copy hang on the line too" = "Kopyaladığınız bağlantılar da ipe asılır";
+
+/* Searching the line */
+"Search the line" = "İpte ara";
+"%d of %d" = "%d / %d";
+
+/* Zoom on hover */
+"Zoom on hover" = "Üzerine gelince büyüt";
+
+/* Screenshot location */
+"Screenshot location" = "Ekran görüntüsü konumu";
+"Choose Folder…" = "Klasör Seç…";
+"ClipRail’s hidden folder" = "ClipRail’nun gizli klasörü";
+"Screenshots saved in a folder you choose stay there when you take them off the line." = "Seçtiğiniz bir klasöre kaydedilen ekran görüntüleri ipten indirdiğinizde orada kalır.";
+"Could not use the screenshot folder" = "Ekran görüntüsü klasörü kullanılamadı";
+"Choose a writable folder and try again." = "Yazılabilir bir klasör seçip yeniden deneyin.";
+
+/* Where the line comes down from */
+"Area" = "Alan";
+"Middle of the menu bar" = "Menü çubuğunun ortası";
+"Small middle" = "Dar orta";
+"Whole menu bar" = "Tüm menü çubuğu";
+"Top left corner" = "Sol üst köşe";
+"Top right corner" = "Sağ üst köşe";
+"ClipRail icon only" = "Yalnızca ClipRail simgesi";
+"Nowhere (shortcut only)" = "Hiçbir yerde (yalnızca kısayol)";
+"Leave out the notch" = "Çentiği hariç tut";
+"Delay" = "Gecikme";
+"Short wait" = "Kısa";
+"Medium wait" = "Orta";
+"Long wait" = "Uzun";
+"Very long wait" = "Çok uzun";
+"Drag across the bar to add a part. Drag a part or its ends to change it, click it and press Delete to remove it. Return to save, Esc to cancel." = "Bir parça eklemek için çubuk boyunca sürükleyin. Değiştirmek için bir parçayı ya da kenarlarını sürükleyin; kaldırmak için tıklayıp Sil tuşuna basın. Kaydetmek için Return, iptal için Esc.";
+
+/* When the line is full */
+"When the line is full" = "İp dolduğunda";
+"Leave the oldest in its folder" = "En eskiyi klasöründe bırak";
+"Move the oldest to the Trash" = "En eskiyi Çöp Kutusu'na taşı";
+
+/* Keep on line, your own number */
+"%d photos" = "%d fotoğraf";
+"Custom…" = "Özel…";
+"How many photos the line keeps, from 1 to 100." = "İpin tutacağı fotoğraf sayısı, 1 ile 100 arası.";
+"OK" = "Tamam";
+"Cancel" = "Vazgeç";
+
+/* Only on this desktop */
+"Only on this desktop" = "Yalnızca bu masaüstünde";
