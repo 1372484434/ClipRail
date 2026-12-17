@@ -2,13 +2,13 @@
 
 # ClipRail · macOS 菜单栏截图工具
 
-[在线演示](https://cliprail-mac.adeptbaron8.chatgpt.site/) · [下载 Mac 开发版](https://github.com/1372484434/ClipRail/releases/download/v0.1.0/ClipRail-0.1.0.dmg) · [SHA-256](https://github.com/1372484434/ClipRail/releases/download/v0.1.0/SHA256SUMS.txt) · [开发指南](CONTRIBUTING.md)
+[在线演示](https://cliprail.motionxian.com/) · [下载 Mac 开发版](https://github.com/1372484434/ClipRail/releases/download/v0.1.0/ClipRail-0.1.0.dmg) · [SHA-256](https://github.com/1372484434/ClipRail/releases/download/v0.1.0/SHA256SUMS.txt) · [开发指南](CONTRIBUTING.md)
 
 > 当前开发版仅使用本地临时签名，未经 Apple 公证。macOS 可能会阻止运行。也可以用 Xcode 直接从源码构建。
 
 ClipRail 0.1.0 基于 [Tendedero 2.2.0](https://github.com/alejandrobujan/tendedero/tree/v2.2.0) 开发，使用 Swift、AppKit、SwiftUI 和 Vision。支持 macOS 14 及以上版本。应用在菜单栏显示一叠卡片的图标。
 
-[![ClipRail 交互演示](docs/cliprail-demo.jpg)](https://cliprail-mac.adeptbaron8.chatgpt.site/)
+[![ClipRail 交互演示](docs/cliprail-demo.jpg)](https://cliprail.motionxian.com/)
 
 ## 先运行起来
 
