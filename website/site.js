@@ -1,6 +1,13 @@
-'use strict';
-// A source archive is served alongside the disk image when no GitHub URL is configured.
-const repository = 'https://github.com/1372484434/ClipRail';
+import { recommendedSystem } from './platform.mjs';
+
+const system = recommendedSystem(navigator);
+const repositories = {
+  mac: 'https://github.com/1372484434/ClipRail',
+  windows: 'https://github.com/1372484434/ClipRail-Windows'
+};
+const repository = repositories[system || 'mac'];
+const displayOrder = system === 'windows' ? ['windows','mac'] : ['mac','windows'];
+const osName = {mac:'Mac', windows:'Windows'};
 const $ = id => document.getElementById(id);
 const desktop = $('desktop'), wall = $('wallpaper'), rail = $('rail');
 const dialog = $('dialog'), body = $('body'), crop = $('cropArea');
@@ -25,18 +32,32 @@ function showRail(show) {
   rail.classList.toggle('up', !show);
   document.querySelector('[data-do=hide]').setAttribute('aria-expanded', String(show));
 }
+// Move the actual anchor so the visual and keyboard order agree.
+if (system) {
+  const primary = $(system);
+  const tag = node('span', '', 'recommendation');
+  tag.dataset.cn = '推荐';
+  tag.dataset.en = 'Recommended';
+  primary.append(tag);
+  primary.classList.add('recommended');
+  $('downloads').prepend(primary);
+}
+$('source').href = repository;
 function updateLanguage() {
   document.documentElement.lang = t('zh-CN','en');
-  document.title = t('ClipRail · 把截图挂在菜单栏下','ClipRail · Screenshots within reach');
+  document.title = t('ClipRail · Mac 和 Windows 截图工具','ClipRail · Screenshots for Mac and Windows');
   document.querySelectorAll('[data-cn]').forEach(el => el.textContent = t(el.dataset.cn,el.dataset.en));
   document.querySelectorAll('[data-tip]').forEach(el => el.setAttribute('aria-label',t(el.dataset.tip,el.dataset.etip)));
   $('language').lastElementChild.textContent = t('EN','中文');
-  $('source').lastElementChild.textContent = repository ? 'GitHub' : t('下载源码','Source code');
-  if (repository) {
-    $('source').href = repository;
-    $('source').target = '_blank';
-    $('source').rel = 'noopener';
-  }
+  const mac = t('macOS 14+ · v0.1.0 未公证', 'macOS 14+ · v0.1.0 · Not notarized');
+  const win = t('Windows 10 / 11 · v0.1.0 未签名', 'Windows 10 / 11 · v0.1.0 · Unsigned');
+  const neutral = t('桌面开发版 v0.1.0 · 安装说明', 'Desktop preview v0.1.0 · Install guide');
+  const info = system === 'mac' ? mac : system === 'windows' ? win : neutral;
+  $('requirements').textContent = info;
+  $('requirements').parentElement.setAttribute('aria-label', t('安装说明 · ', 'Installation guide · ') + info);
+  $('source').setAttribute('aria-label', system === 'windows' ? 'ClipRail for Windows · GitHub' : 'ClipRail · GitHub');
+  $('mac').title = t('macOS 14+ · DMG · 开发版未公证', 'macOS 14+ · DMG · Not notarized');
+  $('windows').title = t('Windows 10 / 11 · ZIP · 开发版未签名', 'Windows 10 / 11 · ZIP · Unsigned');
   clock(); hint(); render();
 }
 function clock() {
@@ -47,7 +68,7 @@ function reset() {
     {type:'photo',src:'assets/lake.jpg',zh:'雪山与湖泊的日落',en:'Alpine lake sunset'},
     {type:'text',sample:true},
     {type:'photo',src:'assets/cat.jpg',zh:'花丛里的小橘猫',en:'Ginger kitten in the daisies'},
-    {type:'link',value:repository || 'https://github.com/alejandrobujan/tendedero'}
+    {type:'link',value:repository}
   ];
   next=0; showRail(true); setMode('screen'); hint(); render();
 }
@@ -78,7 +99,7 @@ function render(added) {
       image.src=item.src; image.alt=label(item); image.draggable=false; btn.append(image);
     } else if (item.type==='link') {
       const tag = node('span','','linkCard');
-      tag.append($('source').firstElementChild.cloneNode(true),node('b','github.com'),node('small',repository ? 'ClipRail' : t('上游 · Tendedero','Upstream · Tendedero')));
+      tag.append($('source').firstElementChild.cloneNode(true),node('b','github.com'),node('small',system === 'windows' ? 'ClipRail-Windows' : 'ClipRail'));
       btn.append(tag);
     } else {
       const page = node('span','','paper');
@@ -216,14 +237,59 @@ function search(){
 }
 function help() {
   panel(t('试试这条截图绳','Try the rail'));
-  body.innerHTML+=t('<p>底部工具栏可以截取演示壁纸、示例窗口或自选区域。点击便签写几行字，或用放大镜查找卡片。</p><p>点击卡片即可复制，点 × 取下。用右上角的叠片图标收起或展开。刷新网页会清空演示内容。</p><p>Mac 版按 <kbd>⇧⌘4</kbd> 截图，按 <kbd>⌃⌥T</kbd> 显示或隐藏卡片，按 <kbd>⌃⌥F</kbd> 搜索图片中的文字。</p><small>网页演示只使用页面素材和你输入的内容，不读取桌面和剪贴板历史。</small>', '<p>Use the toolbar to capture the wallpaper, a sample window or a selection. Write a note or search your cards.</p><p>Click to copy. Use × to remove a card or the stack icon to hide the rail. Reload to clear your demo.</p><p>On Mac, press <kbd>⇧⌘4</kbd> to capture, <kbd>⌃⌥T</kbd> to toggle the rail and <kbd>⌃⌥F</kbd> to search text in images.</p><small>This demo only uses page artwork and text you enter. It never reads your desktop or clipboard history.</small>');
+  body.append(
+    node('p',t('用底部工具栏截取壁纸、示例窗口或自选区域。点便签写几行字，用放大镜查找卡片。',
+      'Use the toolbar to capture the wallpaper, a sample window or a selection. Write a note or search your cards.')),
+    node('p',t('点击卡片复制，点 × 取下。用右上角的叠片图标收起或展开。刷新网页会清空演示内容。',
+      'Click to copy. Use × to remove a card or the stack icon to hide the rail. Reload to clear the demo.'))
+  );
+  const keys = {
+    mac: t('用 ⇧⌘4 截图，⌃⌥T 显示或隐藏卡片，⌃⌥F 搜索图片中的文字。',
+      'Press ⇧⌘4 to capture, ⌃⌥T to toggle the rail and ⌃⌥F to search text in images.'),
+    windows: t('用 Ctrl + Alt + S 截图标注，Ctrl + Alt + T 显示或隐藏卡片。右键图片选择「按步骤分享」，按点选顺序导出。',
+      'Use Ctrl + Alt + S for capture and markup, Ctrl + Alt + T to toggle the rail. Right-click a picture and choose Share in steps to export images in click order.')
+  };
+  for (const os of displayOrder) body.append(node('h3', osName[os]),node('p',keys[os]));
+  body.append(node('small',t('网页演示只使用页面素材和你输入的内容，不读取桌面和剪贴板历史。',
+    'This demo only uses page artwork and text you enter. It never reads your desktop or clipboard history.')));
+}
+
+function externalLink(text, href) {
+  const a = node('a',text);
+  a.href = href; a.target = '_blank'; a.rel = 'noopener';
+  return a;
 }
 function about(){
-  panel('ClipRail 0.1.0');
-  body.innerHTML+=t('<p>Mac 菜单栏里的截图绳。保存截图和录屏，按需收集复制的内容。图中文字由 Mac 在本地识别。</p><p>支持 macOS 14 及以上版本，适用于 Apple 芯片和 Intel。打开 DMG 后，将 ClipRail 拖入「应用程序」。请先退出 Tendedero，避免快捷键冲突。</p><p>此开发版仅使用本地临时签名，未经 Apple 公证。若系统阻止打开，可以在 Xcode 中从源码构建。</p>', '<p>Keep screenshots, recordings and optional clipboard items below your menu bar. Text recognition runs on your Mac.</p><p>For Apple silicon and Intel Macs with macOS 14 or later. Quit Tendedero to avoid shortcut conflicts, then drag ClipRail to Applications from the disk image.</p><p>This ad hoc build is not notarized by Apple. If macOS blocks it, you can build from source in Xcode.</p>');
-  const credit=node('small',t('独立开源项目，基于 ','Independent project based on '));
-  const link=node('a','Tendedero 2.2.0');link.href='https://github.com/alejandrobujan/tendedero/tree/v2.2.0';link.target='_blank';link.rel='noopener';
-  credit.append(link,' · © 2026 Alejandro Buján · MIT');body.append(credit);
+  panel(t('安装 ClipRail','Install ClipRail'));
+  const guides = {
+    mac: {
+      title: 'Mac · macOS 14+',
+      details: t('支持 Apple 芯片和 Intel。退出 Tendedero，打开 DMG，把 ClipRail 拖入「应用程序」。可在 Mac 上离线搜索截图中的文字。',
+        'For Apple silicon and Intel Macs. Quit Tendedero, open the DMG and drag ClipRail into Applications. Search text in screenshots locally.'),
+      warning: t('此开发版仅使用本地临时签名，未经 Apple 公证。也可用 Xcode 从源码构建。',
+        'This ad hoc build is not notarized by Apple. You can also build it from source in Xcode.'),
+      upstream: 'Tendedero 2.2.0', url: 'https://github.com/alejandrobujan/tendedero/tree/v2.2.0'
+    },
+    windows: {
+      title: 'Windows 10 / 11',
+      details: t('需要 .NET Framework 4.8。完整解压 ZIP，双击 ClipRail.exe。右键任务栏通知区域的图标，选择「按步骤分享」。',
+        'Requires .NET Framework 4.8. Extract the ZIP and run ClipRail.exe. Right-click the tray icon and choose Share in steps.'),
+      warning: t('开发版未签名，Windows 可能提示未知发布者。剪贴板图片自动保存默认关闭。',
+        'This build is unsigned. Windows may show an unknown publisher warning. Saving clipboard images is off by default.'),
+      upstream: 'Pegline', url: 'https://github.com/2829632740/Pegline'
+    }
+  };
+  for (const os of displayOrder) {
+    const guide = guides[os];
+    const links = node('small');
+    links.append(externalLink('GitHub', repositories[os]), t(' · 基于 ', ' · Based on '),
+      externalLink(guide.upstream, guide.url),' · MIT');
+    body.append(node('h3',guide.title), node('p',guide.details), node('p',guide.warning,'warning'), links);
+  }
+  const sums = node('a', t('下载校验值（SHA-256）','Download checksums (SHA-256)'), 'checksums');
+  sums.href = 'files/SHA256SUMS.txt';
+  sums.download = 'SHA256SUMS.txt';
+  body.append(sums);
 }
 const actions={note:newNote,search,help,about,reset,shoot:()=>shoot(),hide:()=>showRail(rail.classList.contains('up')),language:()=>{english=!english;updateLanguage()},cancel:()=>{start=null;crop.hidden=true}};
 document.querySelectorAll('[data-do]').forEach(btn=>btn.addEventListener('click',actions[btn.dataset.do]));
@@ -244,5 +310,6 @@ document.addEventListener('keydown',e=>{
 dialog.onclick=e=>{if(e.target===dialog&&(e.clientX<dialog.getBoundingClientRect().left||e.clientX>dialog.getBoundingClientRect().right||e.clientY<dialog.getBoundingClientRect().top||e.clientY>dialog.getBoundingClientRect().bottom))dialog.close()};
 let resize;
 window.onresize=()=>{clearTimeout(resize);resize=setTimeout(()=>render(),100)};
-$('download').onclick=()=>hint(t('开发版未公证 · 先退出 Tendedero 再启动','Not notarized · Quit Tendedero before opening'));
+$('mac').onclick = () => hint(t('Mac 开发版未公证 · 打开 DMG 拖入「应用程序」','Not notarized · Open the DMG and drag ClipRail to Applications'));
+$('windows').onclick = () => hint(t('Windows 开发版未签名 · 解压后运行 ClipRail.exe','Unsigned · Extract the ZIP and run ClipRail.exe'));
 reset();updateLanguage();setInterval(clock,10000);

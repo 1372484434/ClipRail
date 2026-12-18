@@ -1,13 +1,41 @@
 #!/bin/bash
-# Package the static demo, the current source snapshot and the Mac download.
+# Mirror the published release bytes, including the original macOS source ZIP.
 set -euo pipefail
+releases="${CLIPRAIL_RELEASE_DIR:-}"
+if [[ -n "$releases" ]]; then releases="$(cd "$releases" && pwd)"; fi
 cd "$(dirname "$0")/.."
-VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' App/Info.plist)"
-DMG="build/ClipRail-$VERSION.dmg"
-if [ ! -f "$DMG" ]; then scripts/make-dmg.sh; fi
-mkdir -p build/website/files
-cp -R website/. build/website/
-cp "$DMG" build/website/files/
-git archive --format=zip --prefix=ClipRail/ --output="build/website/files/ClipRail-$VERSION-source.zip" HEAD
-(cd build/website/files && shasum -a 256 "ClipRail-$VERSION.dmg" "ClipRail-$VERSION-source.zip" > SHA256SUMS.txt)
+
+mkdir -p build
+stage="$(mktemp -d build/.website.XXXXXXXX)"
+trap 'rm -rf "$stage"' EXIT
+rsync -a --exclude=.DS_Store --exclude=.git --exclude=/files website/ "$stage/"
+mkdir "$stage/files"
+
+asset() {
+  local repo="$1" tag="$2" name="$3" sha="$4" candidate
+  local dest="$stage/files/$name"
+  if [[ -n "$releases" && -f "$releases/$name" ]]; then
+    cp "$releases/$name" "$dest"
+  else
+    for candidate in ".build/publish-check/github-$name" "../ClipRail-Windows/dist/$name" "build/$name"; do
+      if [[ -f "$candidate" ]] && [[ "$(shasum -a 256 < "$candidate" | cut -d ' ' -f 1)" == "$sha" ]]; then
+        cp "$candidate" "$dest"
+        break
+      fi
+    done
+    if [[ ! -f "$dest" ]]; then
+      curl -fsSL --proto '=https' --retry 2 --connect-timeout 10 --max-time 120 \
+        "https://github.com/1372484434/$repo/releases/download/$tag/$name" -o "$dest"
+    fi
+  fi
+  printf '%s  %s\n' "$sha" "$name" >> "$stage/files/SHA256SUMS.txt"
+}
+
+asset ClipRail v0.1.0 ClipRail-0.1.0.dmg 560339294002beeb92a391bc078a8e9a62c2903158b7ca354690acd95671e38b
+asset ClipRail v0.1.0 ClipRail-0.1.0-source.zip 0649436ae9db5e15c5958a84d205244cd40bf78682a5991c510344421375ca7f
+asset ClipRail-Windows v0.1.0 ClipRail-Windows-0.1.0.zip bebddb3dfc0f821d30953c5bcd7be8093ea6f8b168fa2a311297f02830fc6efb
+
+(cd "$stage/files" && shasum -a 256 -c SHA256SUMS.txt)
+if [[ -L build/website ]]; then echo "Refusing to replace a symlink at build/website" >&2; exit 1; fi
+rsync -a --checksum --delete "$stage/" build/website/
 echo "Built build/website"

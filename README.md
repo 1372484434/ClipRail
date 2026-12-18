@@ -2,7 +2,7 @@
 
 # ClipRail · macOS 菜单栏截图工具
 
-[在线演示](https://cliprail.motionxian.com/) · [下载 Mac 开发版](https://github.com/1372484434/ClipRail/releases/download/v0.1.0/ClipRail-0.1.0.dmg) · [SHA-256](https://github.com/1372484434/ClipRail/releases/download/v0.1.0/SHA256SUMS.txt) · [开发指南](CONTRIBUTING.md)
+[官网与双平台下载](https://cliprail.motionxian.com/) · [下载 Mac 开发版](https://github.com/1372484434/ClipRail/releases/download/v0.1.0/ClipRail-0.1.0.dmg) · [SHA-256](https://github.com/1372484434/ClipRail/releases/download/v0.1.0/SHA256SUMS.txt) · [开发指南](CONTRIBUTING.md) · [Windows 版仓库](https://github.com/1372484434/ClipRail-Windows)
 
 > 当前开发版仅使用本地临时签名，未经 Apple 公证。macOS 可能会阻止运行。也可以用 Xcode 直接从源码构建。
 
@@ -49,7 +49,7 @@ open build/ClipRail.app
 
 官网位于 [website](website)，使用原生 HTML、CSS 和 JavaScript。网页演示只截取页面里的壁纸或模拟窗口，使用者点击复制时才将内容写入剪贴板。它不会读取本机的屏幕画面或剪贴板历史。
 
-在 Git 工作区运行 `scripts/build-website.sh` 将网站打包到 `build/website/`，包含本机生成的 DMG、当前 Git 提交的源码压缩包和 SHA-256 文件。运行 `python3 -m http.server 8000 --bind 127.0.0.1 --directory build/website` 可以在本机预览。重新发布前请先运行 `scripts/make-dmg.sh` 以包含最新改动。
+官网会在浏览器内推荐对应的桌面版本，始终提供 Mac 和 Windows 两个下载入口。构建时核对两个 GitHub 发行包的 SHA-256，保留原有 Mac 下载地址。详见[官网构建与本地预览](docs/website-build.md)。
 
 ## 开始修改
 
