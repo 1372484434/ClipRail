@@ -45,11 +45,11 @@ test('both current installers have direct, same-site links even without JavaScri
   assert.ok(site.includes('files/SHA256SUMS.txt'));
 });
 
-test('the page, guide and cache key use the current app release', () => {
+test('the page and guide use the current app release', () => {
   const info = read('../../App/Info.plist');
   assert.equal(info.match(/<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/)?.[1], version);
   assert.equal(html.match(/data-version="([^"]+)"/)?.[1], version);
-  assert.ok(html.includes('src="site.js?v=' + version + '-r2"'));
+  assert.ok(html.includes('<script type="module" src="site.js"></script>'));
   assert.ok(html.match(/id="requirements">([^<]+)/)?.[1].includes('v' + version));
   assert.ok(site.includes('document.documentElement.dataset.version'));
   assert.doesNotMatch(html + site, /\b0\.1\.0\b/);

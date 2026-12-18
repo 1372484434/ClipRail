@@ -12,6 +12,6 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory build/website
 CLIPRAIL_RELEASE_DIR="$HOME/Downloads/ClipRail" scripts/build-website.sh
 ```
 
-更新版本时，在脚本末尾追加对应的仓库、发布标签、文件名和 SHA-256，并同步网页链接、版本号、脚本缓存参数和测试用例。指定目录或下载的文件校验失败时，原有网站输出保持不变。
+更新版本时，在脚本末尾追加对应的仓库、发布标签、文件名和 SHA-256，并同步网页链接、版本号、测试用例。构建会根据入口脚本的 SHA-256 生成文件名，避免浏览器复用旧脚本。有 Node.js 时也会检查模块语法。指定目录或下载的文件校验失败时，原有网站输出保持不变。
 
 在安装了 Node.js 22 的环境中，运行 `node --test scripts/tests/platform.test.mjs` 可检查系统推荐逻辑、版本一致性、双端下载和中英文指南。用浏览器打开预览页，在中英文之间切换，核对推荐顺序、两个下载地址和安装说明。移动设备与无法识别的系统应并列显示两个版本。

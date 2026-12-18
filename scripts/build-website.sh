@@ -9,6 +9,16 @@ mkdir -p build
 stage="$(mktemp -d build/.website.XXXXXXXX)"
 trap 'rm -rf "$stage"' EXIT
 rsync -a --exclude=.DS_Store --exclude=.git --exclude=/files website/ "$stage/"
+# Give every revision a distinct path, even on caches that ignore query strings.
+# Keep site.js available to visitors who opened an older copy of index.html.
+if command -v node >/dev/null; then
+  node --input-type=module --check < "$stage/site.js"
+fi
+digest="$(shasum -a 256 < "$stage/site.js" | cut -c 1-16)"
+entry="site-$digest.js"
+cp "$stage/site.js" "$stage/$entry"
+sed "s/src=\"site[.]js\"/src=\"$entry\"/" website/index.html > "$stage/index.html"
+grep -Fq "src=\"$entry\"" "$stage/index.html"
 mkdir "$stage/files"
 
 asset() {
