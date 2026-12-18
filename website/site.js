@@ -308,7 +308,7 @@ function about(){
       details: t('需要 .NET Framework 4.8。退出旧版，完整解压 ZIP，双击 ClipRail.exe。右键任务栏通知区域的 ClipRail 图标打开菜单。',
         'Requires .NET Framework 4.8. Quit the old version, extract the entire ZIP and run ClipRail.exe. Right-click the ClipRail icon in the system tray to open its menu.'),
       warning: t('开发版未签名，Windows 可能提示未知发布者。剪贴板图片和文字的自动保存需分别开启。',
-        'This preview is unsigned. Windows may warn about an unknown publisher. Automatic saving of clipboard images and text is opt-in for each.')
+        'This preview is unsigned. Windows may warn about an unknown publisher. Automatic saving of clipboard images and text is opt-in for each.'),
       upstream: 'Pegline', url: 'https://github.com/2829632740/Pegline'
     }
   };

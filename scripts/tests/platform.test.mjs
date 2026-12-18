@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -26,6 +27,10 @@ const html = read('../../website/index.html');
 const site = read('../../website/site.js');
 const version = '0.2.0';
 
+test('the browser can parse the complete site script as a module', () => {
+  execFileSync(process.execPath, ['--input-type=module', '--check'], { input: site });
+});
+
 test('both current installers have direct, same-site links even without JavaScript', () => {
   const anchors = html.match(/<a\b[^>]*\sdownload\b[^>]*>/g) || [];
   assert.equal(anchors.length, 2);
@@ -44,7 +49,7 @@ test('the page, guide and cache key use the current app release', () => {
   const info = read('../../App/Info.plist');
   assert.equal(info.match(/<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/)?.[1], version);
   assert.equal(html.match(/data-version="([^"]+)"/)?.[1], version);
-  assert.ok(html.includes('src="site.js?v=' + version + '"'));
+  assert.ok(html.includes('src="site.js?v=' + version + '-r2"'));
   assert.ok(html.match(/id="requirements">([^<]+)/)?.[1].includes('v' + version));
   assert.ok(site.includes('document.documentElement.dataset.version'));
   assert.doesNotMatch(html + site, /\b0\.1\.0\b/);
