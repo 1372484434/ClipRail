@@ -1,17 +1,17 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-version="0.2.0">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ClipRail · Mac 和 Windows 截图工具</title>
-<meta name="description" content="下载适用于 Mac 和 Windows 的免费开源截图工具 ClipRail。把截图和便签挂在屏幕上沿，点击复制，拖拽分享。">
+<meta name="description" content="ClipRail 是 Mac 和 Windows 上的免费开源截图工具。在屏幕上沿新建便签、挂载原文件，按点选顺序导出带编号的截图副本。">
 <meta name="theme-color" content="#10295a">
 <meta property="og:title" content="ClipRail for Mac &amp; Windows">
-<meta property="og:description" content="试试这条互动截图绳，下载 Mac 或 Windows 版。">
+<meta property="og:description" content="把截图、便签和文件挂在屏幕上沿。试试网页演示，下载 Mac 或 Windows 开发版。">
 <link rel="icon" href="assets/cliprail.png">
 <link rel="preload" as="image" href="assets/lake.jpg">
 <link rel="stylesheet" href="style.css?v=dual1">
-<script type="module" src="site.js?v=dual1"></script>
+<script type="module" src="site.js?v=0.2.0"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -46,23 +46,23 @@
  </section>
  <section class="hero">
   <h1>ClipRail</h1>
-  <p data-cn="把截图和便签挂在屏幕上沿，随手取用。" data-en="Keep screenshots and notes at the top of your screen.">把截图和便签挂在屏幕上沿，随手取用。</p>
+  <p data-cn="把截图、便签和文件挂在屏幕上沿。" data-en="Keep screenshots, notes and files at the top of your screen.">把截图、便签和文件挂在屏幕上沿。</p>
   <div class="actions" id="downloads">
-   <a class="download" id="mac" href="files/ClipRail-0.1.0.dmg" download>
+   <a class="download" id="mac" href="files/ClipRail-0.2.0.dmg" download>
     <svg aria-hidden="true"><use href="#apple"/></svg><span data-cn="下载 Mac 版" data-en="Download for Mac">下载 Mac 版</span>
    </a>
-   <a class="download" id="windows" href="files/ClipRail-Windows-0.1.0.zip" download>
+   <a class="download" id="windows" href="files/ClipRail-Windows-0.2.0.zip" download>
     <svg aria-hidden="true"><use href="#windows-logo"/></svg><span data-cn="下载 Windows 版" data-en="Download for Windows">下载 Windows 版</span>
    </a>
   </div>
   <div class="details">
-   <button class="meta" data-do="about" aria-haspopup="dialog"><span id="requirements">桌面开发版 v0.1.0 · 安装说明</span><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.1"/></svg></button>
+   <button class="meta" data-do="about" aria-haspopup="dialog"><span id="requirements">桌面开发版 v0.2.0 · 安装说明</span><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.1"/></svg></button>
    <a class="source" id="source" href="https://github.com/1372484434/ClipRail" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#git"/></svg><span>GitHub</span></a>
   </div>
  </section>
  <section class="dock">
   <div id="hint" role="status" aria-live="polite"></div>
-  <div class="toolbar" role="toolbar" aria-label="Demo">
+  <div class="toolbar" role="toolbar" aria-label="网页演示" data-tip="网页演示" data-etip="Web demo">
    <button data-mode="screen" aria-pressed="true" data-tip="截取整个屏幕" data-etip="Entire screen"><svg><use href="#screen"/></svg></button>
    <button data-mode="window" aria-pressed="false" data-tip="截取窗口" data-etip="Window"><svg><use href="#window"/></svg></button>
    <button data-mode="crop" aria-pressed="false" data-tip="截取所选区域" data-etip="Selection"><svg><use href="#crop"/></svg></button>
@@ -76,6 +76,6 @@
  </section>
  <div id="cropArea" hidden><div id="box"></div><div class="cropHint"></div><button class="cancel" data-do="cancel" data-cn="取消" data-en="Cancel">取消</button></div>
  <div id="flash"></div>
- <dialog id="dialog"><form method="dialog"><button class="close" value="close" aria-label="Close">×</button></form><div id="body"></div></dialog>
+ <dialog id="dialog" aria-labelledby="dialog-title"><form method="dialog"><button class="close" value="close" aria-label="关闭" data-tip="关闭" data-etip="Close">×</button></form><div id="body"></div></dialog>
 </main>
 </body></html>

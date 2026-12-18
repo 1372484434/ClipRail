@@ -1,6 +1,7 @@
 import { recommendedSystem } from './platform.mjs';
 
 const system = recommendedSystem(navigator);
+const version = 'v' + document.documentElement.dataset.version;
 const repositories = {
   mac: 'https://github.com/1372484434/ClipRail',
   windows: 'https://github.com/1372484434/ClipRail-Windows'
@@ -46,12 +47,15 @@ $('source').href = repository;
 function updateLanguage() {
   document.documentElement.lang = t('zh-CN','en');
   document.title = t('ClipRail · Mac 和 Windows 截图工具','ClipRail · Screenshots for Mac and Windows');
+  document.querySelector('meta[name="description"]').content = t(
+    'ClipRail 是 Mac 和 Windows 上的免费开源截图工具。在屏幕上沿新建便签、挂载原文件，按点选顺序导出带编号的截图副本。',
+    'ClipRail is a free, open-source screenshot tool for Mac and Windows. Write notes, link files and export numbered copies of screenshots in the order you choose.');
   document.querySelectorAll('[data-cn]').forEach(el => el.textContent = t(el.dataset.cn,el.dataset.en));
   document.querySelectorAll('[data-tip]').forEach(el => el.setAttribute('aria-label',t(el.dataset.tip,el.dataset.etip)));
   $('language').lastElementChild.textContent = t('EN','中文');
-  const mac = t('macOS 14+ · v0.1.0 未公证', 'macOS 14+ · v0.1.0 · Not notarized');
-  const win = t('Windows 10 / 11 · v0.1.0 未签名', 'Windows 10 / 11 · v0.1.0 · Unsigned');
-  const neutral = t('桌面开发版 v0.1.0 · 安装说明', 'Desktop preview v0.1.0 · Install guide');
+  const mac = 'macOS 14+ · ' + version + t(' 未公证', ' · Not notarized');
+  const win = 'Windows 10 / 11 · ' + version + t(' 未签名', ' · Unsigned');
+  const neutral = t('桌面开发版 ', 'Desktop preview ') + version + t(' · 安装说明', ' · Install guide');
   const info = system === 'mac' ? mac : system === 'windows' ? win : neutral;
   $('requirements').textContent = info;
   $('requirements').parentElement.setAttribute('aria-label', t('安装说明 · ', 'Installation guide · ') + info);
@@ -208,7 +212,11 @@ crop.onpointerup=e=>{
 };
 crop.onpointercancel=()=>{start=null;crop.hidden=true};
 function panel(title){
-  body.replaceChildren(node('h2',title));if(!dialog.open)dialog.showModal();
+  const heading = node('h2',title);
+  heading.id = 'dialog-title';
+  body.replaceChildren(heading);
+  if(!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
 }
 function newNote(){
   panel(t('挂一张便签','Add a note'));
@@ -236,22 +244,47 @@ function search(){
   body.append(q,results);q.oninput();q.focus();
 }
 function help() {
-  panel(t('试试这条截图绳','Try the rail'));
+  panel(t('使用指南','How to use ClipRail'));
   body.append(
-    node('p',t('用底部工具栏截取壁纸、示例窗口或自选区域。点便签写几行字，用放大镜查找卡片。',
-      'Use the toolbar to capture the wallpaper, a sample window or a selection. Write a note or search your cards.')),
-    node('p',t('点击卡片复制，点 × 取下。用右上角的叠片图标收起或展开。刷新网页会清空演示内容。',
-      'Click to copy. Use × to remove a card or the stack icon to hide the rail. Reload to clear the demo.'))
+    node('p',t('在网页上，用底部工具栏截取示例壁纸、写便签或搜索卡片。点卡片复制，点 × 取下，刷新即可清空演示。',
+      'Try the toolbar below to capture the sample wallpaper, write a note or search. Click a card to copy it, × to remove it, or reload to clear the demo.')),
+    node('small',t('演示只使用页面素材和你输入的内容，不读取桌面或剪贴板历史。',
+      'The demo uses only page artwork and your input. It never reads your desktop or clipboard history.')),
+    node('h3',t('桌面开发版 ', 'Desktop preview ') + version),
+    node('p',t('展开顶部栏，点 ＋ 写便签，或把图片、PDF、TXT 和 Markdown 文件拖到回形针上。原文件保存后，卡片会更新。取下关联卡片会保留原件。',
+      'Show the rail. Click + to write a note, or drag an image, PDF, TXT or Markdown file onto the paperclip. Linked cards refresh when you save. Removing a link leaves the original in place.')),
+    node('p',t('在 Mac 菜单栏或 Windows 托盘菜单选「按步骤分享」。按讲解顺序点选最多 99 张图片，导出 01、02… 编号的副本。图片元数据会保留。两端菜单都可暂停自动收集。',
+      'Choose Share in steps from the Mac menu bar or Windows tray menu. Click up to 99 images in order, then export numbered copies (01, 02…). Image metadata stays intact. Both menus also let you pause automatic capture.'))
   );
-  const keys = {
-    mac: t('用 ⇧⌘4 截图，⌃⌥T 显示或隐藏卡片，⌃⌥F 搜索图片中的文字。',
-      'Press ⇧⌘4 to capture, ⌃⌥T to toggle the rail and ⌃⌥F to search text in images.'),
-    windows: t('用 Ctrl + Alt + S 截图标注，Ctrl + Alt + T 显示或隐藏卡片。右键图片选择「按步骤分享」，按点选顺序导出。',
-      'Use Ctrl + Alt + S for capture and markup, Ctrl + Alt + T to toggle the rail. Right-click a picture and choose Share in steps to export images in click order.')
+  const shortcuts = {
+    mac: [
+      ['⇧⌘4', t('截取区域','Capture a selection')],
+      ['⌃⌥T', t('展开或收起','Show or hide the rail')],
+      ['⌃⌥N', t('新建便签，按 ⌘↩ 保存','New note, then ⌘↩ to save')],
+      ['⌃⌥F', t('搜索便签和截图中的文字','Search notes and text in screenshots')]
+    ],
+    windows: [
+      ['Ctrl + Alt + S', t('截图并标注','Capture and annotate')],
+      ['Ctrl + Alt + T', t('展开或收起','Show or hide the rail')],
+      ['Ctrl + Alt + Shift + N', t('新建便签，按 Ctrl + Enter 保存','New note, then Ctrl + Enter to save')],
+      ['Ctrl + Alt + N', t('挂上已复制的文字','Add copied text as a note')],
+      ['Ctrl + Alt + F', t('搜索文字、链接和文件名','Search text, links and file names')]
+    ]
   };
-  for (const os of displayOrder) body.append(node('h3', osName[os]),node('p',keys[os]));
-  body.append(node('small',t('网页演示只使用页面素材和你输入的内容，不读取桌面和剪贴板历史。',
-    'This demo only uses page artwork and text you enter. It never reads your desktop or clipboard history.')));
+  const linking = {
+    mac: t('在「备忘录」中选中一条未加密的笔记，再从 ClipRail 菜单选「关联选中的苹果备忘录」。按提示授权后，双击卡片即可回到备忘录编辑。',
+      'Select a note without password protection in Apple Notes, then choose Link selected Apple Note in ClipRail. Allow access if prompted. Double-click its card to edit in Notes.'),
+    windows: t('在记事本中先保存为 TXT，再从托盘菜单选「关联记事本文件」。右键卡片可编辑原文件，按 Ctrl + S 保存。也能挂载 DOCX、XLSX 和 PPTX 文件。',
+      'Save a TXT file in Notepad, then choose Link a Notepad file from the tray menu. Right-click the card to edit the original and press Ctrl + S to save. You can also link DOCX, XLSX and PPTX files.')
+  };
+  for (const os of displayOrder) {
+    const keys = node('p');
+    for (const [key, action] of shortcuts[os]) {
+      if (keys.childNodes.length) keys.append(node('br'));
+      keys.append(node('kbd',key), ' ' + action);
+    }
+    body.append(node('h3', osName[os] + t(' · 默认快捷键',' · Default shortcuts')),keys,node('p',linking[os]));
+  }
 }
 
 function externalLink(text, href) {
@@ -260,22 +293,22 @@ function externalLink(text, href) {
   return a;
 }
 function about(){
-  panel(t('安装 ClipRail','Install ClipRail'));
+  panel(t('安装 ClipRail ','Install ClipRail ') + version);
   const guides = {
     mac: {
       title: 'Mac · macOS 14+',
-      details: t('支持 Apple 芯片和 Intel。退出 Tendedero，打开 DMG，把 ClipRail 拖入「应用程序」。可在 Mac 上离线搜索截图中的文字。',
-        'For Apple silicon and Intel Macs. Quit Tendedero, open the DMG and drag ClipRail into Applications. Search text in screenshots locally.'),
-      warning: t('此开发版仅使用本地临时签名，未经 Apple 公证。也可用 Xcode 从源码构建。',
-        'This ad hoc build is not notarized by Apple. You can also build it from source in Xcode.'),
+      details: t('支持 Apple 芯片和 Intel Mac。先退出正在运行的 ClipRail 或 Tendedero。打开 DMG，把 ClipRail 拖入「应用程序」，启动后点击菜单栏图标。',
+        'For Apple silicon and Intel Macs. Quit any running copy of ClipRail or Tendedero. Open the DMG, drag ClipRail into Applications, launch it and click its menu bar icon.'),
+      warning: t('开发版使用本地临时签名，未经 Apple 公证，macOS 可能阻止打开。也可用 Xcode 从源码构建。',
+        'This preview is ad hoc signed and not notarized by Apple. macOS may block it. You can also build from source in Xcode.'),
       upstream: 'Tendedero 2.2.0', url: 'https://github.com/alejandrobujan/tendedero/tree/v2.2.0'
     },
     windows: {
       title: 'Windows 10 / 11',
-      details: t('需要 .NET Framework 4.8。完整解压 ZIP，双击 ClipRail.exe。右键任务栏通知区域的图标，选择「按步骤分享」。',
-        'Requires .NET Framework 4.8. Extract the ZIP and run ClipRail.exe. Right-click the tray icon and choose Share in steps.'),
-      warning: t('开发版未签名，Windows 可能提示未知发布者。剪贴板图片自动保存默认关闭。',
-        'This build is unsigned. Windows may show an unknown publisher warning. Saving clipboard images is off by default.'),
+      details: t('需要 .NET Framework 4.8。退出旧版，完整解压 ZIP，双击 ClipRail.exe。右键任务栏通知区域的 ClipRail 图标打开菜单。',
+        'Requires .NET Framework 4.8. Quit the old version, extract the entire ZIP and run ClipRail.exe. Right-click the ClipRail icon in the system tray to open its menu.'),
+      warning: t('开发版未签名，Windows 可能提示未知发布者。剪贴板图片和文字的自动保存需分别开启。',
+        'This preview is unsigned. Windows may warn about an unknown publisher. Automatic saving of clipboard images and text is opt-in for each.')
       upstream: 'Pegline', url: 'https://github.com/2829632740/Pegline'
     }
   };

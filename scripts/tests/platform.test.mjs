@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { recommendedSystem } from '../../website/platform.mjs';
 
 const cases = [
@@ -19,3 +20,41 @@ const cases = [
 for (const [name, browser, expected] of cases) {
   test(name, () => assert.equal(recommendedSystem(browser), expected));
 }
+
+const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+const html = read('../../website/index.html');
+const site = read('../../website/site.js');
+const version = '0.2.0';
+
+test('both current installers have direct, same-site links even without JavaScript', () => {
+  const anchors = html.match(/<a\b[^>]*\sdownload\b[^>]*>/g) || [];
+  assert.equal(anchors.length, 2);
+  for (const [id, file] of [
+    ['mac', 'ClipRail-' + version + '.dmg'],
+    ['windows', 'ClipRail-Windows-' + version + '.zip']
+  ]) {
+    const anchor = anchors.find(tag => tag.includes('id="' + id + '"'));
+    assert.ok(anchor, 'missing ' + id + ' download');
+    assert.equal(anchor.match(/\shref="([^"]+)"/)?.[1], 'files/' + file);
+  }
+  assert.ok(site.includes('files/SHA256SUMS.txt'));
+});
+
+test('the page, guide and cache key use the current app release', () => {
+  const info = read('../../App/Info.plist');
+  assert.equal(info.match(/<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/)?.[1], version);
+  assert.equal(html.match(/data-version="([^"]+)"/)?.[1], version);
+  assert.ok(html.includes('src="site.js?v=' + version + '"'));
+  assert.ok(html.match(/id="requirements">([^<]+)/)?.[1].includes('v' + version));
+  assert.ok(site.includes('document.documentElement.dataset.version'));
+  assert.doesNotMatch(html + site, /\b0\.1\.0\b/);
+});
+
+test('both languages describe distinct app signing states and note shortcuts', () => {
+  for (const text of ['未经 Apple 公证', 'not notarized by Apple', '开发版未签名', 'preview is unsigned',
+    '⌃⌥N', '⌘↩', 'Ctrl + Alt + Shift + N', 'Ctrl + Enter', 'Ctrl + Alt + N',
+    '关联选中的苹果备忘录', 'Link selected Apple Note', '关联记事本文件', 'Link a Notepad file',
+    '按步骤分享', 'Share in steps']) {
+    assert.ok(site.includes(text), 'missing guide text: ' + text);
+  }
+});
