@@ -35,13 +35,15 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
+	<string>0.2.0</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>2</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>ClipRail uses Apple Notes to preview the notes you link and to reopen their originals for editing.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>ClipRail watches the folder where macOS saves your screenshots so it can hang them on the line.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
@@ -69,6 +71,8 @@
 				<string>public.image</string>
 				<string>public.plain-text</string>
 				<string>public.rtf</string>
+				<string>com.adobe.pdf</string>
+				<string>public.movie</string>
 			</array>
 		</dict>
 	</array>

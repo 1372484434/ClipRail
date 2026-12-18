@@ -101,6 +101,17 @@ struct PeggedView: View {
             }
             .padding(Frame.inset)
             .glassFrame(cornerRadius: Frame.radius)
+            .overlay(alignment: .bottomTrailing) {
+                if item.byHand {
+                    Image(systemName: item.isNotesMirror ? "note.text" : "link")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 19, height: 19)
+                        .glassFrame(circle: true)
+                        .padding(5)
+                        .allowsHitTesting(false)
+                }
+            }
             .overlay {
                 if selected {
                     RoundedRectangle(cornerRadius: Frame.radius, style: .continuous)

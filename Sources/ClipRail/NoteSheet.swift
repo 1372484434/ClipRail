@@ -2,8 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Where copied text and links are kept: next to the screenshots folder, not
-/// in it, so a note is known by where it lives and never mixed with captures.
+/// Local notes and clipboard copies live here. External documents stay in place.
 enum NoteFolder {
     /// Fixed, so it stays put even if screenshots ever go somewhere else.
     static let url = LibraryFiles.support.appendingPathComponent("Notes", isDirectory: true)
@@ -14,35 +13,28 @@ enum NoteFolder {
 
     /// Whether a file from elsewhere, such as Finder, can hang as a note.
     static func isTextFile(_ url: URL) -> Bool {
+        if ["txt", "md", "markdown", "rtf"].contains(url.pathExtension.lowercased()) { return true }
         guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
-        return type.conforms(to: .plainText) || type.conforms(to: .rtf)
+        return type.conforms(to: .plainText) && !type.conforms(to: .script) && !type.conforms(to: .executable)
     }
 
-    /// A text file hung from Finder is copied in, so it becomes a note and
-    /// the original stays untouched. Plain text of any kind (Markdown,
-    /// source code) is kept as .txt. Huge files are left alone.
-    static func adopt(_ source: URL) -> URL? {
-        if contains(source) { return source }
-        let size = (try? FileManager.default.attributesOfItem(atPath: source.path))?[.size] as? Int ?? 0
-        guard isTextFile(source), size <= 1_000_000 else { return nil }
-        // Styled text stays RTF and Markdown stays Markdown; any other plain
-        // text becomes .txt.
-        let kind = source.pathExtension.lowercased()
-        let ext = kind == "rtf" ? "rtf" : ["md", "markdown"].contains(kind) ? "md" : "txt"
-        let base = source.deletingPathExtension().lastPathComponent
-        let fm = FileManager.default
-        var target = url.appendingPathComponent("\(base).\(ext)")
-        var n = 2
-        while fm.fileExists(atPath: target.path) {
-            target = url.appendingPathComponent("\(base) \(n).\(ext)")
-            n += 1
-        }
+    /// Do not use the clipboard or put any part of the note into its filename.
+    static func create(_ text: String) -> URL? {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !text.utf8.contains(0), text.utf8.count <= LinkedFiles.maxTextBytes else { return nil }
+        let target = url.appendingPathComponent("Note \(UUID().uuidString).txt")
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        let fd = open(target.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { return nil }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         do {
-            try fm.createDirectory(at: url, withIntermediateDirectories: true)
-            try fm.copyItem(at: source, to: target)
-            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+            try file.write(contentsOf: Data(text.utf8))
+            try file.close()
             return target
         } catch {
+            try? file.close()
+            try? FileManager.default.removeItem(at: target)
             return nil
         }
     }
@@ -65,6 +57,9 @@ struct Note {
     /// Read once per thumbnail and kept, so drawing the line never touches
     /// the disk.
     @MainActor private static var cache: [URL: Note] = [:]
+    @MainActor static var linkedPreview: ((URL) -> Note?)?
+    @MainActor static var linkedText: ((URL) -> String?)?
+    @MainActor static func forget(_ url: URL) { cache[url] = nil }
 
     @MainActor static func cached(_ url: URL) -> Note? {
         if let note = cache[url] { return note }
@@ -80,7 +75,7 @@ struct Note {
     }
 
     @MainActor @discardableResult static func reload(_ url: URL) -> Note? {
-        guard var note = read(url) else { return nil }
+        guard var note = linkedPreview?(url) ?? read(url) else { return nil }
         note.modified = modificationDate(url)
         cache[url] = note
         return note
@@ -89,9 +84,9 @@ struct Note {
     private static func read(_ url: URL) -> Note? {
         var text: String
         var monospaced = false
+        guard let data = fileData(url) else { return nil }
         if url.pathExtension.lowercased() == "rtf" {
-            guard let data = try? Data(contentsOf: url),
-                  let rich = NSAttributedString(rtf: data, documentAttributes: nil) else { return nil }
+            guard let rich = NSAttributedString(rtf: data, documentAttributes: nil) else { return nil }
             text = rich.string
             if rich.length > 0, let font = rich.attribute(.font, at: 0, effectiveRange: nil) as? NSFont {
                 monospaced = font.isFixedPitch
@@ -99,8 +94,8 @@ struct Note {
         } else {
             // Decoded whole, then cut: cutting the bytes first could split a
             // character in two and fail the whole note.
-            guard let data = try? Data(contentsOf: url) else { return nil }
-            text = String(decoding: data, as: UTF8.self)
+            guard let decoded = decode(data) else { return nil }
+            text = decoded
         }
         text = String(text.prefix(4000))
         let date = (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
@@ -111,7 +106,7 @@ struct Note {
         }
         // Markdown before code: a list can look like code at a glance.
         let kind = url.pathExtension.lowercased()
-        if kind == "md" || (kind != "rtf" && !monospaced && Markdown.looks(trimmed)) {
+        if kind == "md" || kind == "markdown" || (kind != "rtf" && !monospaced && Markdown.looks(trimmed)) {
             let lines = trimmed.components(separatedBy: .newlines)
             let first = lines.first ?? ""
             let rest = lines.dropFirst().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -141,6 +136,38 @@ struct Note {
 
     /// About two lines of a card in bold.
     private static let titleLimit = 60
+
+    /// A linked document may have been replaced since it was first selected.
+    /// Read at most one extra byte to reject oversized external text safely.
+    static func fileData(_ url: URL) -> Data? {
+        if NoteFolder.contains(url) { return try? Data(contentsOf: url) }
+        guard LinkedFiles.canLink(url), let file = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? file.close() }
+        do {
+            let data = try file.read(upToCount: LinkedFiles.maxTextBytes + 1) ?? Data()
+            return data.count <= LinkedFiles.maxTextBytes ? data : nil
+        } catch { return nil }
+    }
+
+    private static func decode(_ data: Data) -> String? {
+        if data.starts(with: [0xff, 0xfe]) || data.starts(with: [0xfe, 0xff]) {
+            return String(data: data, encoding: .utf16)
+        }
+        let bytes = data.starts(with: [0xef, 0xbb, 0xbf]) ? data.dropFirst(3) : data[...]
+        guard !bytes.contains(0) else { return nil }
+        return String(data: bytes, encoding: .utf8)
+    }
+
+    /// A card preview is abbreviated and formatted. Copy from the source
+    /// instead, preserving long notes, blank lines and Markdown syntax.
+    @MainActor static func fullText(_ url: URL) -> String? {
+        if LinkedFiles.isNotesMirror(url) { return linkedText?(url) }
+        guard let data = fileData(url) else { return nil }
+        if url.pathExtension.lowercased() == "rtf" {
+            return NSAttributedString(rtf: data, documentAttributes: nil)?.string
+        }
+        return decode(data)
+    }
 
     /// The whole copy is one web address, and nothing else.
     static func webAddress(_ text: String) -> URL? {

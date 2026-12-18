@@ -32,7 +32,7 @@ struct GrabArea: NSViewRepresentable {
         view.url = item.url
         view.dragImage = item.thumb
         view.isHeld = item.held
-        view.toolTip = L("Shift-click to select photos")
+        view.toolTip = item.isNotesMirror ? L("Open in Notes") : (item.byHand ? item.url.lastPathComponent : L("Shift-click to select photos"))
         view.onSelect = { line.toggleSelection(id) }
         // Pressing a selected photo keeps the selection, so it can be
         // dragged as a group; a plain click on it clears it when released.
@@ -51,6 +51,12 @@ struct GrabArea: NSViewRepresentable {
         // Trash together.
         let inGroup = { line.selectedIDs.contains(id) && line.selectedIDs.count > 1 }
         view.dragGroup = { inGroup() ? line.selectedItems.map { ($0.url, $0.thumb) } : [] }
+        view.requiresCopy = {
+            if inGroup() { return line.selectedItems.contains(where: \.byHand) }
+            // Even an outgoing view left alive for a fall animation cannot
+            // hand Finder permission to move a detached original.
+            return line.items.first { $0.id == id && !$0.falling }?.byHand ?? true
+        }
         view.onTrash = {
             if inGroup() { line.trash(line.selectedItems.map(\.id)) } else { line.trash(id) }
         }
@@ -67,47 +73,48 @@ struct GrabArea: NSViewRepresentable {
             // Items say themselves whether they can be used.
             menu.autoenablesItems = false
             menu.addItem(ClosureMenuItem(L("Copy")) { line.copy(id) })
-            menu.addItem(ClosureMenuItem(L("Copy Path")) { line.copyPath([id]) })
-            menu.addItem(ClosureMenuItem(L("Open")) { line.openFile(id) })
-            if isText(item.url), Note.cached(item.url)?.link != nil {
+            if !item.isNotesMirror { menu.addItem(ClosureMenuItem(L("Copy Path")) { line.copyPath([id]) }) }
+            let openTitle = item.isNotesMirror ? L("Open in Notes") : (item.byHand ? L("Open Original") : L("Open"))
+            menu.addItem(ClosureMenuItem(openTitle) { line.openFile(id) })
+            if !item.isNotesMirror, isText(item.url), Note.cached(item.url)?.link != nil {
                 menu.addItem(ClosureMenuItem(L("Open Link")) { line.openLink(id) })
             }
-            menu.addItem(ClosureMenuItem(L("Quick Look")) { line.quickLook(id) })
+            if !item.isNotesMirror { menu.addItem(ClosureMenuItem(L("Quick Look")) { line.quickLook(id) }) }
             if !isRecording {
                 menu.addItem(ClosureMenuItem(L("Hold")) { line.onHold?(id) })
             }
-            if !isRecording && !isText(item.url) {
+            if !item.byHand && !isRecording && !isText(item.url) && !LinkedFiles.isPDF(item.url) {
                 menu.addItem(ClosureMenuItem(L("Markup")) { line.markup(id) })
             }
-            menu.addItem(ClosureMenuItem(L("Show in Finder")) { line.reveal(id) })
-            if let view, let url = view.url, let window = view.window {
+            if !item.isNotesMirror { menu.addItem(ClosureMenuItem(L("Show in Finder")) { line.reveal(id) }) }
+            if !item.isNotesMirror, let view, let url = view.url, let window = view.window {
                 // Sending it away is a section of its own.
                 menu.addItem(.separator())
                 let card = window.convertToScreen(view.convert(view.bounds, to: nil))
                 // Once the menu has closed, so the panel opens on its own.
                 let share = ClosureMenuItem(L("Share…")) {
-                    DispatchQueue.main.async { Share.shared.show(url, from: card) }
+                    DispatchQueue.main.async { Share.shared.show(url, from: card, copying: item.byHand) }
                 }
                 // The icon macOS uses for Share everywhere.
                 share.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: nil)
                 menu.addItem(share)
                 menu.addItem(.separator())
             }
-            let item = line.items.first(where: { $0.id == id })
-            let kept = item?.kept == true
+            guard let current = line.items.first(where: { $0.id == id && !$0.falling }) else { return menu }
+            let kept = current.kept
             if !kept {
                 menu.addItem(ClosureMenuItem(L("Pin")) { line.pin(id) })
-            } else if item?.byHand == false {
+            } else if !current.byHand {
                 menu.addItem(ClosureMenuItem(L("Unpin")) { line.unpin(id) })
             }
             let inInbox = line.isInInbox(id)
-            menu.addItem(saveToDesktopItem([id]))
+            if !current.byHand { menu.addItem(saveToDesktopItem([id])) }
             menu.addItem(.separator())
             if kept {
                 // A pinned photo never goes to the Trash from here. One hung
                 // by hand comes down; one pinned from the line is unpinned above.
-                if item?.byHand == true {
-                    menu.addItem(ClosureMenuItem(L("Take down")) { line.discard(id) })
+                if current.byHand {
+                    menu.addItem(ClosureMenuItem(L("Unlink")) { line.discard(id) })
                 }
             } else if inInbox {
                 menu.addItem(ClosureMenuItem(L("Discard")) { line.discard(id) })
@@ -141,14 +148,15 @@ struct GrabArea: NSViewRepresentable {
         menu.addItem(count)
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(L("Copy")) { line.copy(ids) })
-        menu.addItem(ClosureMenuItem(L("Copy Paths")) { line.copyPath(ids) })
+        let hasMirror = photos.contains(where: \.isNotesMirror)
+        if !hasMirror { menu.addItem(ClosureMenuItem(L("Copy Paths")) { line.copyPath(ids) }) }
         menu.addItem(ClosureMenuItem(L("Open")) { line.open(ids) })
-        menu.addItem(ClosureMenuItem(L("Show in Finder")) { line.reveal(ids) })
-        if let view, let window = view.window {
+        if !hasMirror { menu.addItem(ClosureMenuItem(L("Show in Finder")) { line.reveal(ids) }) }
+        if !hasMirror, let view, let window = view.window {
             let card = window.convertToScreen(view.convert(view.bounds, to: nil))
             menu.addItem(.separator())
             let share = ClosureMenuItem(L("Share…")) {
-                DispatchQueue.main.async { Share.shared.show(photos.map(\.url), from: card) }
+                DispatchQueue.main.async { Share.shared.show(photos.map(\.url), from: card, copying: photos.contains(where: \.byHand)) }
             }
             share.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: nil)
             menu.addItem(share)
@@ -160,10 +168,11 @@ struct GrabArea: NSViewRepresentable {
         if photos.contains(where: { $0.kept && !$0.byHand }) {
             menu.addItem(ClosureMenuItem(L("Unpin")) { line.unpin(ids) })
         }
-        menu.addItem(saveToDesktopItem(ids))
+        if !photos.allSatisfy(\.byHand) { menu.addItem(saveToDesktopItem(ids)) }
         menu.addItem(.separator())
         let inInbox = photos.allSatisfy { !$0.kept && line.isInInbox($0.id) }
-        let discard = ClosureMenuItem(inInbox ? L("Discard") : L("Take down")) { line.discard(ids) }
+        let title = photos.allSatisfy(\.byHand) ? L("Unlink") : (inInbox ? L("Discard") : L("Take down"))
+        let discard = ClosureMenuItem(title) { line.discard(ids) }
         discard.isEnabled = line.canDiscard(ids)
         menu.addItem(discard)
         return menu
@@ -194,6 +203,8 @@ final class GrabView: NSView, NSDraggingSource {
     /// Every photo that drags along with this one, when it is selected with
     /// others. Empty for a drag of its own.
     var dragGroup: () -> [(URL, NSImage)] = { [] }
+    var requiresCopy: () -> Bool = { false }
+    private var copyOnly = false
     /// Held in your hand: only its faded trace is on the line, and a click
     /// on it is all it answers, to bring the photo back.
     var isHeld = false
@@ -302,6 +313,9 @@ final class GrabView: NSView, NSDraggingSource {
         endPress()
 
         let group = dragGroup()
+        // The selection may change before Finder finishes. Freeze the most
+        // restrictive operation for this drag, including mixed selections.
+        copyOnly = requiresCopy()
         let items: [NSDraggingItem]
         if group.count > 1 {
             // A small pile, each with its own picture, set off a little.
@@ -329,14 +343,14 @@ final class GrabView: NSView, NSDraggingSource {
     private static func dragWriter(for url: URL) -> NSPasteboardWriting {
         guard isText(url) else { return url as NSURL }
         let item = NSPasteboardItem()
-        if url.pathExtension.lowercased() == "rtf", let data = try? Data(contentsOf: url),
+        if url.pathExtension.lowercased() == "rtf", let data = Note.fileData(url),
            let rich = NSAttributedString(rtf: data, documentAttributes: nil) {
             item.setString(rich.string, forType: .string)
             item.setData(data, forType: .rtf)
-        } else if let data = try? Data(contentsOf: url) {
-            item.setString(String(decoding: data, as: UTF8.self), forType: .string)
+        } else if let text = Note.fullText(url) {
+            item.setString(text, forType: .string)
         }
-        item.setString(url.absoluteString, forType: .fileURL)
+        if !LinkedFiles.isNotesMirror(url) { item.setString(url.absoluteString, forType: .fileURL) }
         return item
     }
 
@@ -381,11 +395,14 @@ final class GrabView: NSView, NSDraggingSource {
 
     // MARK: NSDraggingSource
 
+    func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { copyOnly }
+
     func draggingSession(_ session: NSDraggingSession,
                          sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
         // Apps pick copy. Finder picks move, so a folder or the Desktop keeps
         // the file. Delete is what lets the Dock's Trash accept it.
-        context == .outsideApplication ? [.copy, .move, .delete] : []
+        guard context == .outsideApplication else { return [] }
+        return copyOnly ? [.copy] : [.copy, .move, .delete]
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
@@ -394,7 +411,7 @@ final class GrabView: NSView, NSDraggingSource {
         downPoint = nil
         log.notice("Drag ended with operation \(operation.rawValue, privacy: .public)")
         // Dropped on the Trash: macOS only tells us, we move the file.
-        if operation.contains(.delete) {
+        if !copyOnly && operation.contains(.delete) {
             onDragEnd()
             onTrash()
             return

@@ -45,13 +45,15 @@ final class Share: NSObject, NSSharingServicePickerDelegate, NSSharingServiceDel
 
     /// Shows the share panel for the photo at `url`, whose card is at
     /// `cardFrame` on screen.
-    func show(_ url: URL, from cardFrame: NSRect) {
-        show([url], from: cardFrame)
+    func show(_ url: URL, from cardFrame: NSRect, copying: Bool = false) {
+        show([url], from: cardFrame, copying: copying)
     }
 
-    func show(_ urls: [URL], from cardFrame: NSRect) {
-        guard !urls.isEmpty else { return }
+    func show(_ urls: [URL], from cardFrame: NSRect, copying: Bool = false) {
+        guard !urls.isEmpty, !urls.contains(where: LinkedFiles.isNotesMirror) else { return }
         clear(olderThan: 3600)
+        let items = urls.compactMap { item(for: $0, copying: copying) }
+        guard items.count == urls.count else { NSSound.beep(); return }
         isOpen = true
         safety?.invalidate()
         let timer = Timer(timeInterval: 120, repeats: false) { _ in
@@ -65,7 +67,7 @@ final class Share: NSObject, NSSharingServicePickerDelegate, NSSharingServiceDel
         // windows services open belong to ClipRail, and answer only if
         // ClipRail is in front.
         NSApp.activate(ignoringOtherApps: true)
-        let picker = NSSharingServicePicker(items: urls.map { item(for: $0) })
+        let picker = NSSharingServicePicker(items: items)
         picker.delegate = self
         self.picker = picker
         guard let view = anchor.contentView else { return }
@@ -87,23 +89,30 @@ final class Share: NSObject, NSSharingServicePickerDelegate, NSSharingServiceDel
 
     /// A copied link is shared as the web address, so AirDrop and Messages
     /// send a link and not a text file. Everything else as its file.
-    private func item(for url: URL) -> Any {
-        if isText(url), let link = Note.cached(url)?.link { return link as NSURL }
-        return snapshot(of: url)
+    private func item(for url: URL, copying: Bool) -> Any? {
+        if !copying, isText(url), let link = Note.cached(url)?.link { return link as NSURL }
+        return snapshot(of: url, copying: copying)
     }
 
-    private func snapshot(of url: URL) -> URL {
+    private func snapshot(of url: URL, copying: Bool) -> URL? {
         let directory = Self.folder.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let link = directory.appendingPathComponent(url.lastPathComponent)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
-            try FileManager.default.linkItem(at: url, to: link)
+            if copying {
+                // An editing share service may write back to its input.
+                // A hard link would also change the original document.
+                guard LinkedFiles.canLink(url) else { throw CocoaError(.fileReadNoPermission) }
+                try FileManager.default.copyItem(at: url, to: link)
+            } else {
+                try FileManager.default.linkItem(at: url, to: link)
+            }
             return link
         } catch {
             // On another disk there is no link to make: the photo itself goes.
             try? FileManager.default.removeItem(at: directory)
-            return url
+            return copying ? nil : url
         }
     }
 

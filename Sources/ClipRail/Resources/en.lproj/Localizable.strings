@@ -147,3 +147,36 @@
 
 /* Only on this desktop */
 "Only on this desktop" = "Only on this desktop";
+
+/* ClipRail 0.2 */
+"New note…" = "New note…";
+"New note" = "New note";
+"Link original files…" = "Link original files…";
+"Link original files" = "Link original files";
+"Link selected Apple Note…" = "Link selected Apple Note…";
+"Select one unlocked note in Notes first. Double-click its card to edit in Notes." = "Select one unlocked note in Notes first. Double-click its card to edit in Notes.";
+"Some files could not be linked" = "Some files could not be linked";
+"Choose local images, recordings, PDFs, or text files up to 1 MB. Originals stay in place." = "Choose local images, recordings, PDFs, or text files up to 1 MB. Originals stay in place.";
+"Edits in the original file update its card. Removing the card keeps the file." = "Edits in the original file update its card. Removing the card keeps the file.";
+"Open in Notes" = "Open in Notes";
+"Open Original" = "Open Original";
+"Unlink" = "Unlink";
+"Add to rail" = "Add to rail";
+"Check disk space and keep the note under 1 MB." = "Check disk space and keep the note under 1 MB.";
+"Share in steps…" = "Share in steps…";
+"Share in steps" = "Share in steps";
+"Select images in order. Click again to remove a step." = "Select images in order. Click again to remove a step.";
+"Add images…" = "Add images…";
+"Add local images to begin." = "Add local images to begin.";
+"Clear selection" = "Clear selection";
+"Copy files" = "Copy files";
+"Could not copy files." = "Could not copy files.";
+"Export…" = "Export…";
+"Choose up to 99 images." = "Choose up to 99 images.";
+"Numbered copies keep image metadata. Originals stay in place." = "Numbered copies keep image metadata. Originals stay in place.";
+"Some images could not be read." = "Some images could not be read.";
+"Export here" = "Export here";
+"Saved numbered copies." = "Saved numbered copies.";
+"Export failed. Re-add changed images and check folder permissions." = "Export failed. Re-add changed images and check folder permissions.";
+"Pause automatic capture" = "Pause automatic capture";
+"Pause new screenshot and clipboard cards. Existing links keep refreshing." = "Pause new screenshot and clipboard cards. Existing links keep refreshing.";

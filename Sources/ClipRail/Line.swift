@@ -20,9 +20,10 @@ struct Pegged: Identifiable, Equatable {
     /// Taken off the line to hold in front of you. Its clip waits empty
     /// until it comes back.
     var held = false
-    /// Hung from another app with Hang on ClipRail, rather than pinned
-    /// from the photos that came and went. Always pinned.
+    /// A reference to the original file. It stays pinned and ClipRail
+    /// never moves, modifies or deletes its target, even inside its inbox.
     var byHand = false
+    var isNotesMirror: Bool { byHand && LinkedFiles.isNotesMirror(url) }
     /// When the file was last written, as the card shows it. A newer date
     /// means it was edited in another app and the card is out of date.
     var modified: Date?
@@ -135,11 +136,22 @@ final class Line: ObservableObject {
     private let storeKey = "pegged"
     private let pasteboard: NSPasteboard
     private let desktop: URL
+    private let linkedWatcher = LinkedFileWatcher()
+    var onOpenLinkedFile: ((URL) -> Bool)?
+    var onUnlinkFile: ((URL) -> Void)?
 
     init(pasteboard: NSPasteboard = .general,
          desktop: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")) {
         self.pasteboard = pasteboard
         self.desktop = desktop
+        linkedWatcher.onChange = { [weak self] url in
+            guard let self, let item = self.items.first(where: { !$0.falling && $0.byHand && $0.url == url }) else { return }
+            if FileManager.default.fileExists(atPath: url.path) {
+                self.reloadThumbnail(for: url)
+            } else {
+                self.drop(item.id, quietly: true)
+            }
+        }
         restore()
         search.onChange = { [weak self] in self?.objectWillChange.send() }
         // What already hangs is read once, a moment after launch.
@@ -153,17 +165,17 @@ final class Line: ObservableObject {
     // MARK: Hanging and dropping
 
     @discardableResult
-    func hang(_ url: URL, quietly: Bool = false, flying: Bool = false, byHand: Bool = false) -> UUID? {
-        guard !items.contains(where: { $0.url == url && !$0.falling }),
+    func hang(_ url: URL, quietly: Bool = false, flying: Bool = false, byHand: Bool = false, pinned: Bool = false) -> UUID? {
+        guard !items.contains(where: { $0.url.standardizedFileURL == url.standardizedFileURL && !$0.falling }),
               let thumb = makeThumbnail(url) else { return nil }
         var item = Pegged(url: url, thumb: thumb)
         item.flying = flying
         // Hung by hand, it is pinned from the start, among the pinned ones.
-        item.kept = byHand
+        item.kept = byHand || pinned
         item.byHand = byHand
         // The line moves anyway for a new photo, so the gaps close with it.
         sweepFallen()
-        if byHand { items.insert(item, at: keptCount) } else { items.append(item) }
+        if item.kept { items.insert(item, at: keptCount) } else { items.append(item) }
         scroll = 0
         // A full line lets the oldest photo fall off the far end. Only one: a
         // line hung on a wider screen keeps its length here instead of losing
@@ -194,13 +206,18 @@ final class Line: ObservableObject {
 
     func drop(_ id: UUID, quietly: Bool = false) {
         guard let i = items.firstIndex(where: { $0.id == id }), !items[i].falling else { return }
+        let item = items[i]
         selectedIDs.remove(id)
-        onFall?(items[i])
+        onFall?(item)
         items[i].falling = true
         hitRects[id] = nil
         save()
         if !quietly { play("Pop", volume: 0.25) }
         lastFall = Date()
+        if item.byHand {
+            Note.forget(item.url)
+            onUnlinkFile?(item.url)
+        }
     }
 
     /// When the last photo started falling. A fallen photo keeps its empty
@@ -254,7 +271,8 @@ final class Line: ObservableObject {
 
     /// Photos whose file was deleted or moved away fall off by themselves.
     func prune() {
-        for item in items where !item.falling && !FileManager.default.fileExists(atPath: item.url.path) {
+        // Linked files have their own watcher with a grace period for atomic saves.
+        for item in items where !item.falling && !item.byHand && !FileManager.default.fileExists(atPath: item.url.path) {
             drop(item.id, quietly: true)
         }
     }
@@ -289,7 +307,7 @@ final class Line: ObservableObject {
 
     private func copyPhotos(_ photos: [Pegged]) {
         guard !photos.isEmpty else { return }
-        putOnClipboard(photos.map(\.url))
+        guard putOnClipboard(photos.map(\.url)) else { NSSound.beep(); return }
         flashCopied(photos)
     }
 
@@ -307,7 +325,7 @@ final class Line: ObservableObject {
     /// another, a space apart.
     func copyPath(_ ids: [UUID]) {
         let photos = actionItems(ids)
-        guard !photos.isEmpty else { return }
+        guard !photos.isEmpty, !photos.contains(where: \.isNotesMirror) else { return }
         let entry = NSPasteboardItem()
         entry.setString(photos.map { shellEscaped($0.url.path) }.joined(separator: " "), forType: .string)
         // ClipRail's own, so the text is not hung as a note.
@@ -330,47 +348,51 @@ final class Line: ObservableObject {
     /// right after. While the count is the same, nothing else has been copied.
     private var onClipboard: (urls: [URL], change: Int)?
 
-    private func putOnClipboard(_ urls: [URL]) {
+    @discardableResult
+    private func putOnClipboard(_ urls: [URL]) -> Bool {
         // Several notes paste as one text, a blank line apart: most apps
         // paste only the first item of a copy.
         if urls.count > 1, urls.allSatisfy(isText) {
             let entry = NSPasteboardItem()
-            let words = urls.compactMap { Note.cached($0).map { [$0.title, $0.body].filter { !$0.isEmpty }.joined(separator: "\n") } }
+            let words = urls.compactMap { Note.fullText($0) }
+            guard words.count == urls.count else { return false }
             entry.setString(words.joined(separator: "\n\n"), forType: .string)
             entry.setData(Data(), forType: selfCopyType)
             let pb = pasteboard
             pb.clearContents()
-            pb.writeObjects([entry])
+            guard pb.writeObjects([entry]) else { return false }
             onClipboard = (urls, pb.changeCount)
-            return
+            return true
         }
-        let entries = urls.map { url in
+        let entries = urls.compactMap { url -> NSPasteboardItem? in
             let entry = NSPasteboardItem()
             // A note is its words, styled and plain, marked as ClipRail's
             // own so it is not hung again.
             if isText(url) {
-                if url.pathExtension.lowercased() == "rtf", let data = try? Data(contentsOf: url) {
+                if url.pathExtension.lowercased() == "rtf", let data = Note.fileData(url) {
                     let data = lightPageRTF(data)
                     entry.setData(data, forType: .rtf)
                     if let plain = NSAttributedString(rtf: data, documentAttributes: nil)?.string {
                         entry.setString(plain, forType: .string)
                     }
-                } else if let text = try? String(contentsOf: url, encoding: .utf8) {
+                } else if let text = Note.fullText(url) {
                     entry.setString(text, forType: .string)
-                }
+                } else { return nil }
                 entry.setData(Data(), forType: selfCopyType)
                 return entry
             }
             // Each photo has its own image and file representation. Apps
             // that accept several files can paste the whole selection.
-            if !isRecording(url), let png = pngData(url) { entry.setData(png, forType: .png) }
+            if !isRecording(url), !LinkedFiles.isPDF(url), let png = pngData(url) { entry.setData(png, forType: .png) }
             entry.setString(url.absoluteString, forType: .fileURL)
             return entry
         }
+        guard entries.count == urls.count else { return false }
         let pb = pasteboard
         pb.clearContents()
-        pb.writeObjects(entries)
+        guard pb.writeObjects(entries) else { return false }
         onClipboard = (urls, pb.changeCount)
+        return true
     }
 
     /// Apps like Finder or a chat window paste the copied file rather than the
@@ -387,23 +409,27 @@ final class Line: ObservableObject {
     /// A double click: a copied link opens in the browser, anything else in
     /// its app.
     func open(_ id: UUID) {
-        guard let item = items.first(where: { $0.id == id }) else { return }
-        if isText(item.url), let link = Note.cached(item.url)?.link {
+        guard let item = items.first(where: { $0.id == id && !$0.falling }) else { return }
+        if !item.byHand, isText(item.url), let link = Note.cached(item.url)?.link {
             NSWorkspace.shared.open(link)
         } else {
-            NSWorkspace.shared.open(item.url)
+            openFile(id)
         }
     }
 
     /// The file itself, in its app. This is how a note is edited, a link
     /// included, so one turned into a link by an edit can be edited back.
     func openFile(_ id: UUID) {
-        guard let item = items.first(where: { $0.id == id }) else { return }
+        guard let item = items.first(where: { $0.id == id && !$0.falling }) else { return }
+        if item.byHand {
+            if onOpenLinkedFile?(item.url) == true { return }
+            guard !item.isNotesMirror, LinkedFiles.canLink(item.url) else { NSSound.beep(); return }
+        }
         NSWorkspace.shared.open(item.url)
     }
 
     func openLink(_ id: UUID) {
-        guard let item = items.first(where: { $0.id == id }), isText(item.url),
+        guard let item = items.first(where: { $0.id == id && !$0.falling && !$0.isNotesMirror }), isText(item.url),
               let link = Note.cached(item.url)?.link else { return }
         NSWorkspace.shared.open(link)
     }
@@ -454,7 +480,8 @@ final class Line: ObservableObject {
     }
 
     func canSaveToDesktop(_ id: UUID) -> Bool {
-        isInInbox(id) || isOnDesktop(id)
+        guard let item = items.first(where: { $0.id == id && !$0.falling }), !item.byHand else { return false }
+        return isInInbox(id) || isOnDesktop(id)
     }
 
     func saveToDesktop(_ ids: [UUID]) {
@@ -473,7 +500,7 @@ final class Line: ObservableObject {
     /// a photo go by itself, which is not undone.
     @discardableResult
     func trash(_ id: UUID, quietly: Bool = false, step: UUID? = UUID()) -> Bool {
-        guard let item = items.first(where: { $0.id == id }) else { return false }
+        guard let item = items.first(where: { $0.id == id && !$0.falling }), !item.byHand else { return false }
         let index = liveIndex(of: id)
         do {
             let trashed = try LibraryFiles.trash(item.url)
@@ -500,7 +527,7 @@ final class Line: ObservableObject {
     /// to the Trash, or the folder would fill up with forgotten screenshots.
     /// Files anywhere else, like the Desktop, stay where they are.
     func isInInbox(_ id: UUID) -> Bool {
-        guard let item = items.first(where: { $0.id == id }) else { return false }
+        guard let item = items.first(where: { $0.id == id }), !item.byHand else { return false }
         // Copied text and links are ClipRail's own files too.
         return Inbox.isTemporaryFile(item.url) || NoteFolder.contains(item.url)
     }
@@ -538,6 +565,8 @@ final class Line: ObservableObject {
             trash(id, quietly: quietly, step: step)
         } else if let item = items.first(where: { $0.id == id && !$0.falling }), let index = liveIndex(of: id) {
             drop(id, quietly: quietly)
+            // Disconnecting from Apple Notes also forgets its mapping.
+            guard !item.isNotesMirror else { return }
             remember(TakenDown(url: item.url, index: index, trashed: nil, kept: item.kept, byHand: item.byHand), in: step)
         }
     }
@@ -573,7 +602,8 @@ final class Line: ObservableObject {
     /// Something ClipRail saved from the clipboard: a note, or a copied image
     /// in its own folder.
     private func isCopy(_ url: URL) -> Bool {
-        NoteFolder.contains(url) || (url.lastPathComponent.hasPrefix("Clipboard ") && Inbox.isTemporaryFile(url))
+        (NoteFolder.contains(url) && !url.lastPathComponent.hasPrefix("Note ")) ||
+            (url.lastPathComponent.hasPrefix("Clipboard ") && Inbox.isTemporaryFile(url))
     }
 
     /// An exported screenshot keeps its macOS tag. Desktop watchers must
@@ -649,10 +679,11 @@ final class Line: ObservableObject {
     /// Long press: open the photo in the system Markup editor. Markup does
     /// not edit video, so a recording opens in the trimming editor instead.
     func markup(_ id: UUID) {
-        guard let item = items.first(where: { $0.id == id }) else { return }
-        if isText(item.url) {
-            // Holding a note opens it to edit, as holding a photo marks it up.
-            NSWorkspace.shared.open(item.url)
+        guard let item = items.first(where: { $0.id == id && !$0.falling }) else { return }
+        if item.byHand || isText(item.url) || LinkedFiles.isPDF(item.url) {
+            // Markup and Trim write back in place. Linked originals always
+            // open in their app so ClipRail cannot silently overwrite them.
+            openFile(id)
         } else if item.isRecording {
             Trim.shared.edit(item.url, size: item.thumb.size)
         } else {
@@ -663,15 +694,18 @@ final class Line: ObservableObject {
     /// After editing, the photo on the line shows the new version.
     func reloadThumbnail(for url: URL) {
         guard let i = items.firstIndex(where: { $0.url == url && !$0.falling }),
+              !items[i].byHand || LinkedFiles.canLink(url),
               let thumb = makeThumbnail(url) else { return }
         items[i].thumb = thumb
         items[i].modified = Note.modificationDate(url)
+        Held.reload(url)
         indexForSearch()
     }
 
     /// Quick Look on this photo, with the rest of the line a key press away.
     func quickLook(_ id: UUID) {
-        let live = items.filter { !$0.falling }
+        if items.contains(where: { $0.id == id && $0.isNotesMirror }) { openFile(id); return }
+        let live = items.filter { !$0.falling && !$0.isNotesMirror }
         guard let index = live.firstIndex(where: { $0.id == id }) else { return }
         QuickLook.shared.show(live.map(\.url), at: index)
     }
@@ -698,10 +732,7 @@ final class Line: ObservableObject {
             guard !changed.isEmpty else { return }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    for url in changed {
-                        self?.reloadThumbnail(for: url)
-                        Held.reload(url)
-                    }
+                    for url in changed { self?.reloadThumbnail(for: url) }
                 }
             }
         }
@@ -715,12 +746,12 @@ final class Line: ObservableObject {
     }
 
     func reveal(_ id: UUID) {
-        guard let item = items.first(where: { $0.id == id }) else { return }
+        guard let item = items.first(where: { $0.id == id && !$0.isNotesMirror }) else { return }
         NSWorkspace.shared.activateFileViewerSelecting([item.url])
     }
 
     func reveal(_ ids: [UUID]) {
-        let urls = actionItems(ids).map(\.url)
+        let urls = actionItems(ids).filter { !$0.isNotesMirror }.map(\.url)
         guard !urls.isEmpty else { return }
         NSWorkspace.shared.activateFileViewerSelecting(urls)
     }
@@ -769,7 +800,7 @@ final class Line: ObservableObject {
         // The last one taken down goes back first, so each finds its place.
         for photo in step.photos.reversed() {
             if photo.pinChange {
-                guard let index = items.firstIndex(where: { $0.url == photo.url && !$0.falling }) else { continue }
+                guard let index = items.firstIndex(where: { $0.url == photo.url && !$0.falling && !$0.byHand }) else { continue }
                 var item = items.remove(at: index)
                 item.kept = photo.kept
                 insert(item, atLiveIndex: photo.index)
@@ -909,18 +940,50 @@ final class Line: ObservableObject {
         remember(before, in: step)
     }
 
-    /// An image hung from another app, with Hang on ClipRail. Like a
-    /// photo from a watched folder, the line only shows the file where it
-    /// is: taking it down leaves the file alone. What you hang yourself is
-    /// pinned.
+    /// Keep a live reference, including when the screenshot watcher got here
+    /// first. Pinning alone would leave a destructive unpin/trash path.
     @discardableResult
-    func hangKept(_ url: URL) -> Bool {
-        // Already on the line: it is pinned where it is.
-        if let hanging = items.first(where: { $0.url.standardizedFileURL == url.standardizedFileURL && !$0.falling }) {
-            pin(hanging.id)
-            return true
+    func linkOriginal(_ source: URL) -> Bool {
+        guard LinkedFiles.supports(source) else { return false }
+        let url = source.standardizedFileURL
+        guard LinkedFiles.canLink(url) else { return false }
+        if let i = items.firstIndex(where: { $0.url.standardizedFileURL == url && !$0.falling }) {
+            let existing = items[i].url
+            items[i].byHand = true
+            items[i].kept = true
+            keepKeptFirst()
+            scroll = 0
+            reloadThumbnail(for: existing)
+            save()
+        } else if hang(source, byHand: true) == nil {
+            return false
         }
-        return hang(url, byHand: true) != nil
+        // A previous Desktop save may have created this very file. Its old
+        // undo must never move or delete a newly linked original.
+        for i in steps.indices {
+            steps[i].photos.removeAll { record in
+                record.url.standardizedFileURL == url || record.copied?.standardizedFileURL == url ||
+                    record.moved?.standardizedFileURL == url || record.trashed?.standardizedFileURL == url
+            }
+        }
+        steps.removeAll { $0.photos.isEmpty }
+        return true
+    }
+
+    @discardableResult
+    func hangKept(_ url: URL) -> Bool { linkOriginal(url) }
+
+    /// Explicitly written notes start pinned. Clipboard copies keep the
+    /// existing automatic capture and expiration behaviour.
+    @discardableResult
+    func createNote(_ text: String) -> Bool {
+        guard let url = NoteFolder.create(text) else { return false }
+        guard hang(url, pinned: true) != nil else {
+            Note.forget(url)
+            try? FileManager.default.removeItem(at: url)
+            return false
+        }
+        return true
     }
 
     // MARK: Holding
@@ -959,10 +1022,17 @@ final class Line: ObservableObject {
 
     private func save() {
         let live = items.filter { !$0.falling }
+        watchLinkedFiles(live)
         search.update(live.map(\.url))
         UserDefaults.standard.set(live.map(\.url.path), forKey: storeKey)
         UserDefaults.standard.set(live.filter(\.kept).map(\.url.path), forKey: keptKey)
         UserDefaults.standard.set(live.filter(\.byHand).map(\.url.path), forKey: byHandKey)
+    }
+
+    private func watchLinkedFiles(_ live: [Pegged]) {
+        // Notes mirrors refresh through their in-memory bridge. A placeholder
+        // on disk only identifies the card across launches.
+        linkedWatcher.update(Set(live.filter { $0.byHand && !$0.isNotesMirror }.map(\.url)))
     }
 
     /// Everything comes back as it was. This runs before the line knows its
@@ -974,13 +1044,15 @@ final class Line: ObservableObject {
         let byHand = Set(UserDefaults.standard.stringArray(forKey: byHandKey) ?? [])
         for path in paths where FileManager.default.fileExists(atPath: path) {
             let url = URL(fileURLWithPath: path)
-            guard !items.contains(where: { $0.url == url }), let thumb = makeThumbnail(url) else { continue }
+            guard !items.contains(where: { $0.url == url }), !byHand.contains(path) || LinkedFiles.canLink(url),
+                  let thumb = makeThumbnail(url) else { continue }
             var item = Pegged(url: url, thumb: thumb)
             item.byHand = byHand.contains(path)
             item.kept = kept.contains(path) || item.byHand
             items.append(item)
         }
         keepKeptFirst()
+        watchLinkedFiles(items)
     }
 
     // MARK: Helpers
@@ -1008,9 +1080,9 @@ func isRecording(_ url: URL) -> Bool {
     ["mov", "mp4"].contains(url.pathExtension.lowercased())
 }
 
-/// Copied text: plain text is saved as .txt, styled text as .rtf.
+/// The rendering format is independent of where a file lives.
 func isText(_ url: URL) -> Bool {
-    ["txt", "rtf", "md"].contains(url.pathExtension.lowercased()) && NoteFolder.contains(url)
+    NoteFolder.isTextFile(url)
 }
 
 /// Text copied in dark mode carries dark backgrounds and light ink, which look
@@ -1073,6 +1145,7 @@ let selfCopyType = NSPasteboard.PasteboardType("local.cliprail.SelfCopy")
 /// Retina screen, and no more: every photo on the line keeps one in memory.
 func makeThumbnail(_ url: URL, maxPixels: Int = Int(320 * Layout.size.scale), full: Bool = false) -> NSImage? {
     if isRecording(url) { return firstFrame(url, maxPixels: maxPixels) }
+    if LinkedFiles.isPDF(url) { return LinkedFiles.firstPage(url, maxPixels: maxPixels) }
     if isText(url) { return MainActor.assumeIsolated { noteCard(url, maxPixels: maxPixels, full: full) } }
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
     let options: [CFString: Any] = [

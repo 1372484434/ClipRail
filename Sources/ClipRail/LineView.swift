@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum Layout {
     /// How big the photos hang, from Size in the menu bar. The clip, the rope
@@ -75,6 +76,43 @@ enum Layout {
 
 struct LineView: View {
     @ObservedObject var line: Line
+    var newNote: () -> Void = {}
+    var pick: () -> Void = {}
+    var link: ([URL]) -> Void = { _ in }
+    @State private var receiving = false
+
+    static func actionFrame(width: CGFloat) -> CGRect {
+        CGRect(x: width - 64, y: 33, width: 46, height: 84)
+    }
+
+    private var actions: some View {
+        VStack(spacing: 0) {
+            Button(action: newNote) {
+                Image(systemName: "plus").frame(width: 40, height: 38).contentShape(Rectangle())
+            }.help(L("New note…")).accessibilityLabel(L("New note…"))
+            Divider().frame(width: 24)
+            Button(action: pick) {
+                Image(systemName: "paperclip").frame(width: 40, height: 38).contentShape(Rectangle())
+            }.help(L("Link original files…")).accessibilityLabel(L("Link original files…"))
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: 17, weight: .semibold))
+        .frame(width: 46, height: 84)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(receiving ? Color.accentColor : .white.opacity(0.5), lineWidth: receiving ? 3 : 1))
+        .shadow(color: .black.opacity(0.18), radius: 5, y: 2)
+        .onDrop(of: [UTType.fileURL], isTargeted: $receiving) { providers in
+            guard !GrabView.isDragging else { return false }
+            let batch = DroppedOriginals(count: providers.count, link: link)
+            for (i, provider) in providers.enumerated() {
+                provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { bytes, _ in
+                    let url = bytes.flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
+                    DispatchQueue.main.async { batch.finish(i, url: url) }
+                }
+            }
+            return !providers.isEmpty
+        }
+    }
 
     /// While searching, only what matches hangs, from the left as on any
     /// line: no knot, no pinned end, no scroll.
@@ -87,6 +125,10 @@ struct LineView: View {
             let width = geo.size.width
             ZStack(alignment: .topLeading) {
                 Rope(width: width)
+                if !line.isSearching {
+                    let frame = Self.actionFrame(width: width)
+                    actions.position(x: frame.midX, y: frame.midY).zIndex(4)
+                }
 
                 if line.items.isEmpty {
                     Hint()
@@ -259,5 +301,24 @@ struct HitRectsKey: PreferenceKey {
     static var defaultValue: [UUID: CGRect] = [:]
     static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
         value.merge(nextValue()) { $1 }
+    }
+}
+
+
+// Each drop has its own accumulator. Providers may finish in any order.
+@MainActor private final class DroppedOriginals {
+    private var files: [Int: URL] = [:]
+    private var remaining: Int
+    private let link: ([URL]) -> Void
+
+    init(count: Int, link: @escaping ([URL]) -> Void) {
+        remaining = count
+        self.link = link
+    }
+
+    func finish(_ index: Int, url: URL?) {
+        if let url, url.isFileURL { files[index] = url }
+        remaining -= 1
+        if remaining == 0 { link(files.keys.sorted().compactMap { files[$0] }) }
     }
 }

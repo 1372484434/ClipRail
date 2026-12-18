@@ -1,3 +1,5 @@
 "NSDesktopFolderUsageDescription" = "ClipRail 需要访问桌面，以便在菜单栏下方显示新保存的截图。";
 "NSDocumentsFolderUsageDescription" = "ClipRail 需要访问你选择的文件夹，以便在菜单栏下方显示新图片。";
 "NSDownloadsFolderUsageDescription" = "ClipRail 需要访问你选择的下载文件夹，以便在菜单栏下方显示新图片。";
+
+"NSAppleEventsUsageDescription" = "ClipRail 通过备忘录预览你主动关联的笔记，并在你编辑时打开原笔记。";

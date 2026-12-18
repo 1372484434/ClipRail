@@ -145,3 +145,36 @@
 
 /* Only on this desktop */
 "Only on this desktop" = "仅在此桌面";
+
+/* ClipRail 0.2 */
+"New note…" = "新建便签…";
+"New note" = "新建便签";
+"Link original files…" = "挂载原文件…";
+"Link original files" = "挂载原文件";
+"Link selected Apple Note…" = "关联选中的苹果备忘录…";
+"Select one unlocked note in Notes first. Double-click its card to edit in Notes." = "请先在备忘录中选中一条未加密的笔记。双击卡片可回到备忘录编辑。";
+"Some files could not be linked" = "部分文件无法挂载";
+"Choose local images, recordings, PDFs, or text files up to 1 MB. Originals stay in place." = "请选择本地图片、录屏、PDF，或不超过 1 MB 的文本文件。原文件会留在原位。";
+"Edits in the original file update its card. Removing the card keeps the file." = "保存原文件后，卡片会自动更新。取下卡片会保留原文件。";
+"Open in Notes" = "在备忘录中打开";
+"Open Original" = "打开原件";
+"Unlink" = "解除关联";
+"Add to rail" = "挂上便签";
+"Check disk space and keep the note under 1 MB." = "请检查磁盘空间，便签内容不能超过 1 MB。";
+"Share in steps…" = "按步骤分享…";
+"Share in steps" = "按步骤分享";
+"Select images in order. Click again to remove a step." = "按讲解顺序点选图片，再点一次取消，后面的编号会自动补齐。";
+"Add images…" = "添加图片…";
+"Add local images to begin." = "添加本地图片，开始编排步骤。";
+"Clear selection" = "清空选择";
+"Copy files" = "复制文件";
+"Could not copy files." = "无法复制文件。";
+"Export…" = "导出…";
+"Choose up to 99 images." = "一次最多选择 99 张图片。";
+"Numbered copies keep image metadata. Originals stay in place." = "按 01、02… 导出副本，保留图片元数据，原文件不变。";
+"Some images could not be read." = "已跳过无法读取的图片。";
+"Export here" = "导出到这里";
+"Saved numbered copies." = "已保存带编号的副本。";
+"Export failed. Re-add changed images and check folder permissions." = "导出失败。请重新添加已更改的图片，并检查文件夹写入权限。";
+"Pause automatic capture" = "暂停自动收集";
+"Pause new screenshot and clipboard cards. Existing links keep refreshing." = "暂停自动收集新截图和剪贴板内容。已关联的文件和笔记仍会刷新。";

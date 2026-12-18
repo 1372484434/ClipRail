@@ -42,10 +42,10 @@ cp -R Sources/ClipRail/Resources/*.lproj "$APP/Contents/Resources/"
 # Keep local builds ad hoc unless a Developer ID is explicitly supplied.
 IDENTITY="${SIGN_IDENTITY:-}"
 if [ -n "$IDENTITY" ]; then
-  codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
+  codesign --force --options runtime --timestamp --entitlements App/ClipRail.entitlements --sign "$IDENTITY" "$APP"
   echo "Signed with $IDENTITY"
 else
-  codesign --force --deep --sign - "$APP" >/dev/null
+  codesign --force --entitlements App/ClipRail.entitlements --sign - "$APP" >/dev/null
   echo "Signed ad hoc for local use"
 fi
 echo "Built $APP"

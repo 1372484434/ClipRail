@@ -89,6 +89,10 @@ final class Held: NSObject {
         panel.onEscape = { [weak self] in self?.hangBack() }
         view.onMarkup = { line.markup(id) }
         view.onQuickLook = { line.quickLook(id) }
+        view.openTitle = {
+            guard let item = line.items.first(where: { $0.id == id && !$0.falling }), item.byHand else { return nil }
+            return item.isNotesMirror ? L("Open in Notes") : L("Open Original")
+        }
         // Stretched from an edge or a corner, a photo keeps its shape; a
         // note takes any shape and its text reflows.
         if noteScale == nil { panel.contentAspectRatio = natural }
@@ -208,6 +212,7 @@ private final class HeldView: NSVisualEffectView {
     var onCopy: () -> Void = {}
     var onMarkup: () -> Void = {}
     var onQuickLook: () -> Void = {}
+    var openTitle: () -> String? = { nil }
 
     private let photo = CALayer()
     /// Copied text is held as real, selectable text instead of a picture.
@@ -351,7 +356,9 @@ private final class HeldView: NSVisualEffectView {
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(L("Copy")) { [weak self] in self?.onCopy() })
         menu.addItem(ClosureMenuItem(L("Quick Look")) { [weak self] in self?.onQuickLook() })
-        if sheet == nil {
+        if let title = openTitle() {
+            menu.addItem(ClosureMenuItem(title) { [weak self] in self?.onMarkup() })
+        } else if sheet == nil {
             menu.addItem(ClosureMenuItem(L("Markup")) { [weak self] in self?.onMarkup() })
         }
         menu.addItem(ClosureMenuItem(L("Actual Size")) { [weak self] in self?.onActualSize() })

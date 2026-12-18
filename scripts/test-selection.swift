@@ -410,6 +410,168 @@ struct CheckFailed: Error { let message: String }
                   "Hang on ClipRail pins a photo even on a full line")
         try checkDesktopCopies()
         try checkEditedElsewhere()
+        try checkOriginalFiles()
+        try checkLinkedPDF()
+        try checkDirectNotes()
+        try checkMirror()
+    }
+
+    func checkOriginalFiles() throws {
+        let fm = FileManager.default
+        let original = try png("Manually linked.png", in: Inbox.folder)
+        let other = try png("External.png")
+        let bytes = try Data(contentsOf: original)
+        let line = self.line()
+        let id = line.hang(original, quietly: true)!
+        try check(line.linkOriginal(original) && line.linkOriginal(original) && line.liveCount == 1,
+                  "Linking an existing screenshot protects its existing card without duplicates")
+        line.unpin(id)
+        line.saveToDesktop(id)
+        try check(!line.isInInbox(id) && !line.canSaveToDesktop(id) && !line.trash(id) && line.keptCount == 1,
+                  "An explicit link overrides temporary folder rules and cannot be moved or trashed")
+        line.maxItems = 1
+        Line.trashesOverflow = true
+        _ = line.hang(other, quietly: true)
+        line.trim()
+        line.clear()
+        try check(line.liveCount == 1 && line.items.first?.id == id, "Trim and clear preserve an explicit link")
+        var opened: [URL] = []
+        line.onOpenLinkedFile = { opened.append($0); return true }
+        line.markup(id)
+        try check(opened == [original], "Long press on a linked image bypasses the in-place markup editor")
+        show(line)
+        let view = try grab(original)
+        let titles = view.menuProvider().items.map(\.title)
+        try check(view.requiresCopy() && titles.contains("Unlink") && titles.contains("Open Original")
+                  && !titles.contains("Markup") && !titles.contains("Move to Trash"), "Linked originals only drag as copies")
+        line.maxItems = 100
+        let ordinary = try png("Mixed drag.png")
+        let otherID = line.hang(ordinary, quietly: true)!
+        line.toggleSelection(id)
+        line.toggleSelection(otherID)
+        show(line)
+        let drag = try grab(ordinary)
+        try check(drag.dragGroup().count == 2 && drag.requiresCopy(),
+                  "Mixed drag starting on an ordinary screenshot is copy-only, too")
+        line.clearSelection()
+        line.drop(otherID, quietly: true)
+        line.discard(id)
+        line.putBack()
+        let restored = Line(pasteboard: pasteboard, desktop: root)
+        try check(restored.items.count == 1 && restored.items[0].byHand && restored.items[0].kept,
+                  "Undo and relaunch preserve link protection")
+        restored.pressCorner(restored.items[0].id)
+        try check(try Data(contentsOf: original) == bytes && restored.liveCount == 0,
+                  "Removing the relaunched card leaves every source byte in place")
+
+        let big = root.appendingPathComponent("oversized.txt")
+        try Data(repeating: 65, count: LinkedFiles.maxTextBytes + 1).write(to: big)
+        let directory = root.appendingPathComponent("folder.txt", isDirectory: true)
+        try fm.createDirectory(at: directory, withIntermediateDirectories: false)
+        let symlink = root.appendingPathComponent("symlink.png")
+        try fm.createSymbolicLink(at: symlink, withDestinationURL: original)
+        try check(!line.linkOriginal(directory) && !line.linkOriginal(symlink) && !line.linkOriginal(big)
+                  && !line.linkOriginal(URL(string: "https://example.invalid/image.png")!),
+                  "Reject unsupported, remote, oversized and non-regular originals")
+        let moved = self.line()
+        let inbox = try png("Saved then linked.png", in: Inbox.folder)
+        moved.saveToDesktop(moved.hang(inbox, quietly: true)!)
+        let saved = root.appendingPathComponent("desktop", isDirectory: true).appendingPathComponent(inbox.lastPathComponent)
+        try check(moved.canPutBack && moved.linkOriginal(saved) && !moved.canPutBack && fm.fileExists(atPath: saved.path),
+                  "Linking a Desktop export retires an old undo that could move the newly linked file")
+    }
+
+    func checkLinkedPDF() throws {
+        let line = self.line()
+        let pdf = root.appendingPathComponent("document.pdf")
+        var box = CGRect(x: 0, y: 0, width: 200, height: 300)
+        guard let ctx = CGContext(pdf as CFURL, mediaBox: &box, nil) else { throw CheckFailed(message: "PDF fixture") }
+        ctx.beginPDFPage(nil)
+        ctx.fill(CGRect(x: 15, y: 20, width: 50, height: 20))
+        ctx.endPDFPage()
+        ctx.closePDF()
+        try check(line.linkOriginal(pdf) && line.items[0].thumb.size.height > line.items[0].thumb.size.width,
+                  "The first PDF page supplies a proportional preview")
+        line.copy(line.items[0].id)
+        try check(copiedURLs == [pdf] && pasteboard.data(forType: .png) == nil,
+                  "A copied document retains its PDF representation instead of a flattened first page")
+    }
+
+    func checkDirectNotes() throws {
+        let line = self.line()
+        let words = "# Shopping\n\n- 咖啡\n- Paper\n"
+        let before = pasteboard.changeCount
+        try check(!line.createNote("  \n") && line.createNote(words) && line.createNote(words),
+                  "Direct notes reject empty input and save distinct copies even with identical text")
+        let files = line.items.map(\.url)
+        try check(files.count == 2 && files[0] != files[1] && files.allSatisfy(NoteFolder.contains)
+                  && line.keptCount == 2 && pasteboard.changeCount == before,
+                  "New notes stay pinned in the private folder without changing the clipboard")
+        let attributes = try FileManager.default.attributesOfItem(atPath: files[0].path)
+        try check(try Data(contentsOf: files[0]) == Data(words.utf8) && (attributes[.posixPermissions] as? Int) == 0o600,
+                  "Note bytes and line endings are preserved with owner-only permissions")
+        let external = root.appendingPathComponent("linked.md")
+        let markdown = "# 标题\n\n" + String(repeating: "abc ", count: 1050) + "\n"
+        try Data(markdown.utf8).write(to: external)
+        let rich = root.appendingPathComponent("linked.rtf")
+        try Data(#"{\rtf1\ansi Rich text}"#.utf8).write(to: rich)
+        try check(line.linkOriginal(external) && line.linkOriginal(rich) && line.items.suffix(2).map(\.url) == [external, rich],
+                  "Markdown and RTF keep their original paths")
+        line.copy(line.items.suffix(2).map(\.id))
+        try check(pasteboard.string(forType: .string) == markdown + "\n\nRich text",
+                  "Multi-copy uses full source text rather than the limited formatted card preview")
+    }
+
+    func checkMirror() throws {
+        let line = self.line()
+        let directory = LibraryFiles.support.appendingPathComponent("AppleNotes", isDirectory: true)
+        let file = directory.appendingPathComponent(UUID().uuidString + ".txt")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("placeholder".utf8).write(to: file)
+        let preview = "Synthetic preview"
+        Note.linkedPreview = { $0 == file ? Note(title: preview, body: "", code: false, date: Date()) : nil }
+        Note.linkedText = { $0 == file ? preview : nil }
+        defer { Note.linkedPreview = nil; Note.linkedText = nil }
+        var opened: [URL] = [], unlinked: [URL] = []
+        line.onOpenLinkedFile = { opened.append($0); return true }
+        line.onUnlinkFile = { unlinked.append($0) }
+        try check(line.linkOriginal(file) && Note.cached(file)?.title == preview,
+                  "A Notes card renders from memory without accessing the real Notes app")
+        let id = line.items[0].id
+        show(line)
+        let menu = try grab(file).menuProvider().items.map(\.title)
+        try check(menu.contains("Open in Notes") && menu.contains("Unlink") &&
+                  !menu.contains("Show in Finder") && !menu.contains("Copy Path") && !menu.contains("Share…"),
+                  "Notes menus never expose a placeholder path or offer to share it")
+        line.open(id)
+        line.openFile(id)
+        line.markup(id)
+        line.copy(id)
+        try check(opened == [file, file, file] && pasteboard.string(forType: .string) == preview && copiedURLs.isEmpty,
+                  "Open actions use the bridge and copying never reveals the placeholder file")
+        Note.linkedText = nil
+        let count = pasteboard.changeCount
+        line.copy(id)
+        try check(pasteboard.changeCount == count, "An unavailable Notes preview never replaces clipboard text with a placeholder")
+        line.discard([id])
+        try check(unlinked == [file] && !line.canPutBack && Note.peek(file) == nil,
+                  "Batch unlink forgets cached content and cannot resurrect a disconnected Notes card")
+    }
+
+    func checkLinkedEdits() async throws {
+        let line = self.line()
+        let file = root.appendingPathComponent("editing.txt")
+        try Data("First".utf8).write(to: file)
+        try check(line.linkOriginal(file), "An external text file hangs without adoption")
+        for title in ["Second", "Third"] {
+            try Data(title.utf8).write(to: file, options: .atomic)
+            let limit = Date().addingTimeInterval(4)
+            while Date() < limit && Note.peek(file)?.title != title {
+                try await Task.sleep(nanoseconds: 50_000_000)
+            }
+            try check(Note.peek(file)?.title == title && line.liveCount == 1,
+                      "The linked document updates after atomic save \(title) without having to reopen the line")
+        }
     }
 
     /// Preview saves over a file by writing a new one and renaming it into
@@ -655,6 +817,7 @@ struct CheckFailed: Error { let message: String }
         // on reentrant RunLoop draining in a synchronous main-actor call.
         Task { @MainActor in
             do {
+                try await checks.checkLinkedEdits()
                 try await checks.checkDesktopWatchers()
                 print("\(checks.passed) selection checks passed")
                 checks.cleanUp()

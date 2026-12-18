@@ -4,6 +4,7 @@ import Combine
 import Quartz
 import ServiceManagement
 import SwiftUI
+import UniformTypeIdentifiers
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -19,6 +20,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var folderWatchers: [ScreenshotWatcher] = []
     private var clipboardWatcher: ClipboardWatcher!
     private var noteWatcher: NoteWatcher!
+    private lazy var appleNotes = AppleNotesBridge(line: line)
+    private lazy var workspace = WorkspaceWindows(line: line) { [weak self] in self?.showLinkedItems() }
+    private var composeKey: HotKey?
+    private var automaticPaused: Bool {
+        get { UserDefaults.standard.bool(forKey: "pauseAutomaticCollection") }
+        set { UserDefaults.standard.set(newValue, forKey: "pauseAutomaticCollection") }
+    }
     private var signalSources: [DispatchSourceSignal] = []
     private var hotKey: HotKey?
     /// ⌃⌥F searches the line. Fixed, apart from the shortcut that shows it.
@@ -78,7 +86,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let host = NSHostingView(rootView: LineView(line: line))
+        let host = NSHostingView(rootView: LineView(line: line,
+            newNote: { [weak self] in self?.workspace.compose() },
+            pick: { [weak self] in self?.pickOriginals() },
+            link: { [weak self] urls in self?.linkFiles(urls) }))
         host.sizingOptions = []
         panel = LinePanel(content: host)
         panel.placeOnScreen()
@@ -104,19 +115,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         restoreSettingsOnTermination()
         startWatcher()
         clipboardWatcher = ClipboardWatcher { [weak self] url in self?.hangCapture(url) }
-        if ClipboardWatcher.isEnabled { clipboardWatcher.start() }
+        if !automaticPaused && ClipboardWatcher.isEnabled { clipboardWatcher.start() }
         // A note edited elsewhere shows its new words; one deleted leaves the line.
         noteWatcher = NoteWatcher { [weak self] in
             self?.line.prune()
             self?.line.refreshEdited()
         }
         noteWatcher.start()
+        appleNotes.onLinked = { [weak self] in self?.showLinkedItems() }
+        appleNotes.start()
 
         registerShortcut()
         searchBar = SearchBar(line: line)
         searchBar.onReturn = { [weak self] in self?.copyFirstMatch() }
         searchBar.onEnd = { [weak self] in self?.endSearch(tuckAway: true) }
         registerSearchShortcut()
+        composeKey = HotKey(Shortcut(keyCode: kVK_ANSI_N, modifiers: [.control, .option], key: "n")) { [weak self] in
+            self?.workspace.compose()
+        }
 
         setUpStatusItem()
         watchMenuBarClicks()
@@ -201,6 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        appleNotes.stop()
         if Inbox.isEnabled { Inbox.restore() }
         Share.shared.clearAll()
     }
@@ -212,9 +229,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         watcher = ScreenshotWatcher(
             onNew: { [weak self] url in self?.hangCapture(url, screenshot: true) },
             onChange: { [weak self] in self?.line.prune(); self?.line.refreshEdited() })
-        watcher.start()
         folderWatchers.forEach { $0.stop() }
         folderWatchers = []
+        guard !automaticPaused else { return }
+        watcher.start()
         // A folder may also be watched for screenshots, like the Desktop; an
         // image both report hangs once.
         for folder in Self.extraFolders {
@@ -435,7 +453,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Watching the clipboard is opt in, from the menu bar only.
     private func refreshClipboardWatcher() {
-        if ClipboardWatcher.isEnabled { clipboardWatcher.start() } else { clipboardWatcher.stop() }
+        if !automaticPaused && ClipboardWatcher.isEnabled { clipboardWatcher.start() } else { clipboardWatcher.stop() }
         updateStatusIcon()
     }
 
@@ -485,7 +503,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func hangCapture(_ url: URL, screenshot: Bool = false) {
         // Several watchers may report a file we just saved. Keep ignoring
         // that same file after either a move or a copy.
-        guard !line.isDesktopSave(url) else { return }
+        guard !automaticPaused, !line.isDesktopSave(url) else { return }
         // Already hanging: a photo put back with ⌘Z comes out of the Trash
         // into the folder, and the watcher sees it arrive. It must not pull
         // the line over to the screen it was first taken on.
@@ -941,7 +959,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !GrabView.isDragging else { return }
         let local = panel.convertPoint(fromScreen: mouse)
         let flipped = CGPoint(x: local.x, y: panel.frame.height - local.y)
-        let overPhoto = line.hitRects.values.contains { $0.insetBy(dx: -4, dy: -4).contains(flipped) }
+        let overActions = !line.isSearching && LineView.actionFrame(width: panel.frame.width).contains(flipped)
+        let overPhoto = overActions || line.hitRects.values.contains { $0.insetBy(dx: -4, dy: -4).contains(flipped) }
         if panel.ignoresMouseEvents == overPhoto {
             panel.ignoresMouseEvents = !overPhoto
         }
@@ -968,21 +987,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Hang on ClipRail
 
-    /// The service macOS lists for images and text files in Finder and
-    /// elsewhere. What you hang yourself is pinned, and the line comes down
-    /// to show it. A text file is copied in as a note.
+    private func showLinkedItems() {
+        if searchBar?.isShown == true { endSearch(tuckAway: false) }
+        wanted = true
+        openedOnPurpose = true
+        panel.placeOnScreen()
+        updateCapacity()
+        refresh()
+        reveal(peekFor: 3)
+    }
+
+    private func linkFiles(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        let count = urls.filter { line.linkOriginal($0) }.count
+        if count > 0 { showLinkedItems() }
+        if count < urls.count {
+            let alert = NSAlert()
+            alert.messageText = L("Some files could not be linked")
+            alert.informativeText = L("Choose local images, recordings, PDFs, or text files up to 1 MB. Originals stay in place.")
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+        }
+    }
+
+    private func pickOriginals() {
+        let picker = NSOpenPanel()
+        picker.title = L("Link original files")
+        picker.message = L("Edits in the original file update its card. Removing the card keeps the file.")
+        picker.allowsMultipleSelection = true
+        picker.canChooseDirectories = false
+        picker.allowedContentTypes = [.image, .movie, .pdf, .plainText, .rtf]
+        NSApp.activate(ignoringOtherApps: true)
+        if picker.runModal() == .OK { linkFiles(picker.urls) }
+    }
+
     @objc func hangOnLine(_ pasteboard: NSPasteboard, userData: String?,
                           error: AutoreleasingUnsafeMutablePointer<NSString?>) {
         let urls = pasteboard.readObjects(forClasses: [NSURL.self],
                                           options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
-        guard !urls.isEmpty else { return }
-        comeDown(on: nil)
-        var any = false
-        for url in urls {
-            let hung = NoteFolder.isTextFile(url) ? NoteFolder.adopt(url) : url
-            if let hung, line.hangKept(hung) { any = true }
-        }
-        if !any { NSSound.beep() }
+        linkFiles(urls)
     }
 
     // MARK: Keys over a photo
@@ -1320,6 +1363,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             toggleItem.keyEquivalentModifierMask = shortcut.modifiers
         }
         menu.addItem(toggleItem)
+        let note = ClosureMenuItem(L("New note…")) { [weak self] in self?.workspace.compose() }
+        if composeKey != nil {
+            note.keyEquivalent = "n"
+            note.keyEquivalentModifierMask = [.control, .option]
+        }
+        menu.addItem(note)
+        menu.addItem(ClosureMenuItem(L("Link original files…")) { [weak self] in self?.pickOriginals() })
+        let notes = ClosureMenuItem(L("Link selected Apple Note…")) { [weak self] in self?.appleNotes.linkSelectedNote() }
+        notes.toolTip = L("Select one unlocked note in Notes first. Double-click its card to edit in Notes.")
+        menu.addItem(notes)
+        menu.addItem(ClosureMenuItem(L("Share in steps…")) { [weak self] in self?.workspace.shareSteps() })
+        menu.addItem(.separator())
+        let pause = ClosureMenuItem(L("Pause automatic capture")) { [weak self] in
+            guard let self else { return }
+            self.automaticPaused.toggle()
+            self.startWatcher()
+            self.refreshClipboardWatcher()
+        }
+        pause.toolTip = L("Pause new screenshot and clipboard cards. Existing links keep refreshing.")
+        pause.state = automaticPaused ? .on : .off
+        menu.addItem(pause)
 
         let searchItem = ClosureMenuItem(L("Search the line")) { [weak self] in self?.startSearch() }
         if let shortcut = Shortcut.search, shortcut.key.count == 1 {
